@@ -1,14 +1,18 @@
 import { useAuth } from "../context/AuthContext";
 import { useIsAdmin } from "./useIsAdmin";
 
+// The login response carries `branchId`, but the profile refresh (/api/auth/me) returns `branch: { id, ... }` instead
+// and replaces the stored user with it — so both shapes are read.
+const branchOf = (u) => u?.branchId || u?.branch?.id || null;
+
 /** The signed-in user's branch id (null when unknown) and whether they are an ADMIN. */
 export function usePosBranchScope() {
   const auth = useAuth();
   const isAdmin = useIsAdmin();
-  let branchId = auth?.user?.branchId ?? null;
+  let branchId = branchOf(auth?.user);
   if (!branchId) {
     try {
-      branchId = JSON.parse(localStorage.getItem("user"))?.branchId ?? null;
+      branchId = branchOf(JSON.parse(localStorage.getItem("user")));
     } catch {
       branchId = null;
     }
