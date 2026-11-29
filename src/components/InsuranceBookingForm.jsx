@@ -42,6 +42,7 @@ import EditPaymentDialog from "./EditPaymentDialog";
 import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import VendorNetFields from "./VendorNetFields";
+import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
 import TotalVatField from "./TotalVatField";
 import { applyVendorParts, isVendorPart, withVendorParts, vendorChargesPayload } from "./vendorCharges";
 import { toStayISO, fromStayISO, nightsBetween } from "../utils/stayDates";
@@ -320,7 +321,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
     value: b.id,
     label: `${b.bankName} — ${b.accountNumber}`,
   }));
-  const posOptions = banks.flatMap((b) =>
+  const allPosOptions = banks.flatMap((b) =>
     (b.posMachines || [])
       .filter((p) => p.isActive)
       .map((p) => ({
@@ -328,9 +329,14 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
         label: `${b.bankName} — ${p.terminalId || p.providerName || "POS"}`,
         bankId: b.id,
         bankName: b.bankName,
+        branchId: p.branchId || p.branch?.id || null,
         commissionTypes: p.commissionTypes || [],
       })),
   );
+  // A POS is set up for one branch: an admin sees them all, everyone else only their own branch's
+  // (plus any terminal the sale being edited was already paid with)
+  const posScope = usePosBranchScope();
+  const posOptions = scopePosOptions(allPosOptions, posScope, posIdsInUse(uiSales));
 
   // The insurance "airlines": id of each kind, and icao lookup by airline id
   const airlineById = useMemo(
