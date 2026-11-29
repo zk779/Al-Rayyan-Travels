@@ -338,6 +338,7 @@ export default function UsersMain() {
                   setUsers={setUsers}
                   roles={roles}
                   branches={branches}
+                  loading={loading}
                 />
               </TabsContent>
             )}

@@ -6,6 +6,7 @@ import {
   Edit,
   Eye,
   MoreHorizontal,
+  Loader2,
 } from "lucide-react";
 
 import { Button } from "../../shadcn/components/ui/button";
@@ -146,7 +147,7 @@ function buildUserRecord(raw, roles, branches) {
   };
 }
 
-export default function UsersTab({ users, setUsers, roles, branches }) {
+export default function UsersTab({ users, setUsers, roles, branches, loading = false }) {
   // ✅ RBAC — permission flags
   const { hasPermission } = useAuth();
   const canCreate = hasPermission("USER_CREATE");
@@ -686,7 +687,19 @@ export default function UsersTab({ users, setUsers, roles, branches }) {
           </TableHeader>
 
           <TableBody>
-            {filteredUsers.length === 0 ? (
+            {loading ? (
+              <TableRow>
+                <TableCell
+                  colSpan={hasAnyRowAction ? 6 : 5}
+                  className="text-center py-8 text-gray-500"
+                >
+                  <div className="flex items-center justify-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    Loading users...
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : filteredUsers.length === 0 ? (
               <TableRow>
                 <TableCell
                   colSpan={hasAnyRowAction ? 6 : 5}
