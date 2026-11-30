@@ -721,7 +721,7 @@ const BankAccountsPage = () => {
                                         type="number"
                                         placeholder="Rate % e.g. 1.5"
                                         min={0}
-                                        step="0.01"
+                                        step="any"
                                         size="small"
                                       />
                                     </Form.Item>
