@@ -115,9 +115,9 @@ export default function VatReport() {
 
   const r = report || {};
   // Standard-rated sales (Domestic sales + Zero-VAT profit + Mixed profit + No route sales) and
-  // purchases (Domestic purchases + Returnable VAT expenses + Tabby/Tamara fees); payable = sales VAT − purchases VAT.
+  // purchases (Domestic purchases + Returnable VAT expenses + Tabby/Tamara fees + POS machine fees); payable = sales VAT − purchases VAT.
   // Worked out here, not by the API. Refund VAT is neither subtracted nor displayed.
-  const std = buildStandardRated(r.routes, returnable, r.tabby);
+  const std = buildStandardRated(r.routes, returnable, r.tabby, r.pos);
   const table = std.routeTable;
   const payableVat = std.payableVat;
   // Sales on a ZERO_VAT route (non-KSA) — a subset of the sales above
@@ -250,12 +250,13 @@ export default function VatReport() {
                       </span>
                     </div>
                   </div>
-                  <div className="relative mt-5 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="relative mt-5 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 xl:grid-cols-5">
                     {[
                       ["Output VAT · standard rated sales", "ضريبة المخرجات · المبيعات الخاضعة للنسبة الأساسية", std.sales.vat],
                       ["Input VAT · domestic purchases", "ضريبة المدخلات · المشتريات المحلية", std.purchases.rows.find((x) => x.key === "DOMESTIC")?.vat ?? 0],
                       ["Input VAT · returnable expenses", "ضريبة المدخلات · المصروفات القابلة للاسترداد", returnable?.vat ?? 0],
                       ["Input VAT · Tabby / Tamara fees", "ضريبة المدخلات · رسوم تابي / تمارا", r.tabby?.vat ?? 0],
+                      ["Input VAT · POS machine fees", "ضريبة المدخلات · رسوم أجهزة نقاط البيع", r.pos?.vat ?? 0],
                     ].map(([l, ar, v]) => (
                       <div key={l} className="rounded-xl bg-white/10 px-3 py-2.5">
                         <p className="text-gray-300">{l}</p>

@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom";
 import { format } from "date-fns";
 import { hotelStayText, isHotelSale, storedNights } from "../utils/hotelText";
 import { insuranceCoverageText, isInsuranceSale } from "../utils/insuranceText";
+import { fmtExact } from "../components/posFee";
 import {
   Loader2,
   AlertCircle,
@@ -105,7 +106,7 @@ const MoneyField = ({ label, value, tone = "slate" }) => (
   <div className="space-y-0.5">
     <div className="text-[10px] font-medium uppercase tracking-wide text-slate-400">{label}</div>
     <div className={`flex items-center gap-0.5 text-sm font-semibold text-${tone}-700`}>
-      <SaudiRiyal size={12} /> {Number(value || 0).toFixed(2)}
+      <SaudiRiyal size={12} /> {fmtExact(value || 0)}
     </div>
   </div>
 );
@@ -132,6 +133,7 @@ function PaymentDetail({ sale }) {
         {ps.bankName || "POS"}{ps.terminalId ? ` · Terminal ${ps.terminalId}` : ""}
         {ps.cardType ? ` · ${ps.cardType}` : ""}
         {ps.commissionRate != null ? ` (${ps.commissionRate}%)` : ""}
+        {ps.fee != null ? ` · fee ${fmtExact(ps.fee)} + VAT ${fmtExact(ps.feeVat || 0)}` : ""}
       </span>
     );
   }
@@ -153,6 +155,7 @@ function PaymentDetail({ sale }) {
               l.posBankName,
               l.posCardType &&
                 `${l.posCardType}${l.posCommissionRate != null ? ` ${l.posCommissionRate}%` : ""}`,
+              l.posFee != null && `fee ${fmtExact(l.posFee)} + VAT ${fmtExact(l.posFeeVat || 0)}`,
             ]
               .filter(Boolean)
               .join(" · ");

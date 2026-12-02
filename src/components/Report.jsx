@@ -1069,7 +1069,7 @@ export default function ReportPage() {
                 <Terminal className="h-4 w-4 text-cyan-600" /> POS Sales by Card Type
               </CardTitle>
               <CardDescription>
-                Original order amount, commission and net received for POS and split-POS payments
+                Original order amount, commission, the 15% VAT on it and the net received for POS and split-POS payments
               </CardDescription>
             </div>
             <div className="rounded-xl border border-cyan-200 bg-cyan-50/70 px-4 py-2 sm:text-right shrink-0">
@@ -1079,7 +1079,7 @@ export default function ReportPage() {
               <p className="text-xl font-bold tabular-nums text-cyan-900">
                 {money(t.totalPosNetAmount)}
               </p>
-              <p className="text-[11px] text-cyan-700/70">Order amount after commission</p>
+              <p className="text-[11px] text-cyan-700/70">Order amount after commission + VAT</p>
             </div>
           </CardHeader>
           <CardContent>
@@ -1092,6 +1092,7 @@ export default function ReportPage() {
                     <TableHead className="text-right">Payments</TableHead>
                     <TableHead className="text-right">Order Amount</TableHead>
                     <TableHead className="text-right">Commission</TableHead>
+                    <TableHead className="text-right">VAT on Commission</TableHead>
                     <TableHead className="text-right">Net Received</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1105,6 +1106,7 @@ export default function ReportPage() {
                       <TableCell className="text-right tabular-nums">{c.count}</TableCell>
                       <TableCell className="text-right tabular-nums text-cyan-700">{money(c.orderAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums text-amber-700">{money(c.commission)}</TableCell>
+                      <TableCell className="text-right tabular-nums text-amber-700">{c.feeVat ? money(c.feeVat) : "—"}</TableCell>
                       <TableCell className="text-right tabular-nums font-medium">{money(c.netAmount)}</TableCell>
                     </TableRow>
                   ))}

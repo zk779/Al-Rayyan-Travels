@@ -39,6 +39,7 @@ import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
 import AgentPicker from "./AgentPicker";
+import { fmtExact } from "./posFee";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -593,6 +594,9 @@ export default function SalesTabComponent() {
         posId: s.posId || null,
         posCardType: s.posCardType || null,
         posCommissionRate: s.posCommissionRate ?? null,
+        posOrderAmount: s.posOrderAmount ?? null,
+        posFee: s.posFee ?? null,
+        posFeeVat: s.posFeeVat ?? null,
         documentNo: s.documentNo,
         pnr: s.pnr || null,
         routeType: s.routeType || null,
@@ -733,9 +737,9 @@ export default function SalesTabComponent() {
       {/* Sales Cards */}
       <div className="space-y-3">
         {uiSales.map((item, index) => {
-          const profit = (
-            (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0)
-          ).toFixed(2);
+          const profit = fmtExact(
+            (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0),
+          );
 
           return (
             <Card
@@ -1069,7 +1073,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Net Total",
-                value: totals.net.toFixed(2),
+                value: fmtExact(totals.net),
                 color: "blue",
               },
               {
@@ -1079,7 +1083,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Sell Total",
-                value: totals.sell.toFixed(2),
+                value: fmtExact(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -1098,7 +1102,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Total Profit",
-                value: totals.profit.toFixed(2),
+                value: fmtExact(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (

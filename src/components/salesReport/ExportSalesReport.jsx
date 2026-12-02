@@ -143,6 +143,7 @@ const FIELD_GROUPS = [
         get: (s) => posLegs(s).map((l) => (l.rate != null ? `${l.rate}%` : "")).filter(Boolean).join(" / "),
       },
       { key: "posCommission", label: "POS Commission", get: (s) => posSum(s, "commission") },
+      { key: "posFeeVat", label: "POS Fee VAT (15%)", get: (s) => posSum(s, "feeVat") },
       { key: "posNetAmount", label: "POS Net Amount", get: (s) => posSum(s, "net") },
     ],
   },
@@ -211,20 +212,25 @@ function tabbyBreakdown(sale, { typeById, typeByName }) {
 
 // POS portions of a row: a plain POS sale (net lives in paidAmount/sellPrice,
 // card details on the sale) or the POS leg(s) of a PARTIAL sale. Order amount is
-// reverse-calculated from the net amount + commission rate.
+// the stored order amount / commission / VAT when the payment has them; older payments (commission only, no VAT)
+// have their order amount reverse-calculated from the net amount + commission rate.
 function posLegs(sale) {
   const pt = String(sale.paymentType || "").toUpperCase();
-  const toLeg = (net, rate, cardType) => {
+  const toLeg = (net, rate, cardType, stored = {}) => {
     const n = Number(net) || 0;
     const r = Number(rate) || 0;
+    if (stored.posFee != null && stored.posOrderAmount != null) {
+      const fee = Number(stored.posFee) || 0;
+      return { cardType: cardType || "", rate: rate ?? null, order: Number(stored.posOrderAmount) || 0, net: n, commission: fee, feeVat: Number(stored.posFeeVat) || 0 };
+    }
     const order = r > 0 && r < 100 ? Math.round((n / (1 - r / 100) + Number.EPSILON) * 100) / 100 : n;
-    return { cardType: cardType || "", rate: rate ?? null, order, net: n, commission: order - n };
+    return { cardType: cardType || "", rate: rate ?? null, order, net: n, commission: order - n, feeVat: 0 };
   };
-  if (pt === "POS") return [toLeg(sale.paidAmount ?? sale.sellPrice, sale.posCommissionRate, sale.posCardType)];
+  if (pt === "POS") return [toLeg(sale.paidAmount ?? sale.sellPrice, sale.posCommissionRate, sale.posCardType, sale)];
   if (pt === "PARTIAL") {
     return (sale.paymentLegs || [])
       .filter((l) => String(l.method).toUpperCase() === "POS")
-      .map((l) => toLeg(l.amount, l.posCommissionRate, l.posCardType));
+      .map((l) => toLeg(l.amount, l.posCommissionRate, l.posCardType, l));
   }
   return [];
 }

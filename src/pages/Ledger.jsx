@@ -99,7 +99,7 @@ const moneyText = (n) =>
 	new Intl.NumberFormat("en-US", {
 		style: "decimal",
 		minimumFractionDigits: 2,
-		maximumFractionDigits: 2,
+		maximumFractionDigits: 4, // payment amounts are shown exactly (386.8605), not rounded to 2 decimals
 	}).format(Number(n || 0));
 
 // JSX component — renders the Riyal icon + formatted amount together.

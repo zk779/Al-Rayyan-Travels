@@ -39,6 +39,7 @@ import { useAuth } from "../context/AuthContext";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
 import AgentPicker from "./AgentPicker";
+import { fmtExact } from "./posFee";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -68,8 +69,7 @@ const calcVAT = (profit) => {
   const p = Number(profit) || 0;
   return p > 0 ? (p * 0.15).toFixed(2) : "0.00";
 };
-const calcProfit = (net, sell) =>
-  (Number(sell || 0) - Number(net || 0)).toFixed(2);
+const calcProfit = (net, sell) => fmtExact(Number(sell || 0) - Number(net || 0));
 
 const isOriginKSA = (destinations = []) =>
   destinations[0]?.airport?.country === "SA";
@@ -457,6 +457,9 @@ export default function EditSalesTab({ saleId }) {
         posId: s.posId || null,
         posCardType: s.posCardType || null,
         posCommissionRate: s.posCommissionRate ?? null,
+        posOrderAmount: s.posOrderAmount ?? null,
+        posFee: s.posFee ?? null,
+        posFeeVat: s.posFeeVat ?? null,
         documentNo: s.documentNo,
         pnr: s.pnr || null,
         routeType: s.routeType || null,
@@ -484,6 +487,9 @@ export default function EditSalesTab({ saleId }) {
                   posId: s.paymentMeta.aPosId || null,
                   posCardType: s.paymentMeta.aPosCardType || null,
                   posCommissionRate: s.paymentMeta.aPosCommissionRate ?? null,
+                  ...(s.paymentMeta.aPosFee != null
+                    ? { posOrderAmount: Number(s.paymentMeta.aPosOrderAmount), posFee: s.paymentMeta.aPosFee, posFeeVat: s.paymentMeta.aPosFeeVat }
+                    : {}),
                 },
                 {
                   method: s.paymentMeta.bMethod,
@@ -493,6 +499,9 @@ export default function EditSalesTab({ saleId }) {
                   posId: s.paymentMeta.bPosId || null,
                   posCardType: s.paymentMeta.bPosCardType || null,
                   posCommissionRate: s.paymentMeta.bPosCommissionRate ?? null,
+                  ...(s.paymentMeta.bPosFee != null
+                    ? { posOrderAmount: Number(s.paymentMeta.bPosOrderAmount), posFee: s.paymentMeta.bPosFee, posFeeVat: s.paymentMeta.bPosFeeVat }
+                    : {}),
                 },
               ]
             : String(s.paymentType).toUpperCase() === "PARTIAL" &&
@@ -506,6 +515,9 @@ export default function EditSalesTab({ saleId }) {
                   posId: leg.pos?.id || leg.posId || null,
                   posCardType: leg.posCardType || null,
                   posCommissionRate: leg.posCommissionRate ?? null,
+                  posOrderAmount: leg.posOrderAmount ?? null,
+                  posFee: leg.posFee ?? null,
+                  posFeeVat: leg.posFeeVat ?? null,
                 }))
               : null,
         remarks: s.remarks || null,
@@ -824,6 +836,7 @@ export default function EditSalesTab({ saleId }) {
                       customerOptions={customerOptions}
                       bankOptions={bankOptions}
                       posOptions={posOptions}
+                      defaultBranchId={branchId || originalBranchId || null}
                       onConfirm={(result) =>
                         updateSale(item.id, "payment", result)
                       }
@@ -965,7 +978,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Net Total",
-                value: totals.net.toFixed(2),
+                value: fmtExact(totals.net),
                 color: "blue",
               },
               {
@@ -975,7 +988,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Sell Total",
-                value: totals.sell.toFixed(2),
+                value: fmtExact(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -994,7 +1007,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Total Profit",
-                value: totals.profit.toFixed(2),
+                value: fmtExact(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (

@@ -44,6 +44,7 @@ import EditPaymentDialog from "./EditPaymentDialog";
 import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import VendorNetFields from "./VendorNetFields";
+import { fmtExact } from "./posFee";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
 import TotalVatField from "./TotalVatField";
 import { applyVendorParts, isVendorPart, withVendorParts, vendorChargesPayload } from "./vendorCharges";
@@ -218,6 +219,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
   const [fetching, setFetching] = useState(isEdit);
   const [fetchError, setFetchError] = useState(null);
   const [invoiceNo, setInvoiceNo] = useState("");
+  const [invoiceBranchId, setInvoiceBranchId] = useState(null); // edit: the invoice's branch
   const [fetchingInvoice, setFetchingInvoice] = useState(false);
   const [airlines, setAirlines] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -283,6 +285,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
 
         const inv = body.data;
         setInvoiceNo(inv.invoiceNo || "");
+        setInvoiceBranchId(inv.branch?.id || inv.branchId || null);
         if (inv.saleDate) setSaleDate(new Date(inv.saleDate));
         originalNet.current = Object.fromEntries(
           (inv.sales || []).map((s) => [s.id, Number(s.netPrice) || 0]),
@@ -637,6 +640,9 @@ export default function HotelBookingForm({ invoiceId = null }) {
         posId: m[`${side}PosId`] || null,
         posCardType: m[`${side}PosCardType`] || null,
         posCommissionRate: m[`${side}PosCommissionRate`] ?? null,
+        ...(m[`${side}PosFee`] != null
+          ? { posOrderAmount: Number(m[`${side}PosOrderAmount`]), posFee: m[`${side}PosFee`], posFeeVat: m[`${side}PosFeeVat`] }
+          : {}),
       }));
     }
     if (
@@ -652,6 +658,9 @@ export default function HotelBookingForm({ invoiceId = null }) {
         posId: leg.pos?.id || leg.posId || null,
         posCardType: leg.posCardType || null,
         posCommissionRate: leg.posCommissionRate ?? null,
+        posOrderAmount: leg.posOrderAmount ?? null,
+        posFee: leg.posFee ?? null,
+        posFeeVat: leg.posFeeVat ?? null,
       }));
     }
     return null;
@@ -744,6 +753,9 @@ export default function HotelBookingForm({ invoiceId = null }) {
       posId: s.posId || null,
       posCardType: s.posCardType || null,
       posCommissionRate: s.posCommissionRate ?? null,
+      posOrderAmount: s.posOrderAmount ?? null,
+      posFee: s.posFee ?? null,
+      posFeeVat: s.posFeeVat ?? null,
       documentNo: s.documentNo,
       pnr: s.pnr || null,
       routeType: s.routeType || null,
@@ -944,9 +956,9 @@ export default function HotelBookingForm({ invoiceId = null }) {
         {uiSales.map((item, index) => {
           const kind = kindOf(item);
           const nights = nightsBetween(item.checkInDate, item.checkOutDate);
-          const profit = (
-            (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0)
-          ).toFixed(2);
+          const profit = fmtExact(
+            (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0),
+          );
           const hasStay = item.checkInDate && item.checkOutDate;
 
           return (
@@ -1322,6 +1334,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
                         customerOptions={customerOptions}
                         bankOptions={bankOptions}
                         posOptions={posOptions}
+                        defaultBranchId={invoiceBranchId}
                         onConfirm={(result) =>
                           updateSale(item.id, "payment", result)
                         }
@@ -1364,7 +1377,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Net Total",
-                value: totals.net.toFixed(2),
+                value: fmtExact(totals.net),
                 color: "blue",
               },
               {
@@ -1374,7 +1387,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Sell Total",
-                value: totals.sell.toFixed(2),
+                value: fmtExact(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -1393,7 +1406,7 @@ export default function HotelBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Total Profit",
-                value: totals.profit.toFixed(2),
+                value: fmtExact(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (

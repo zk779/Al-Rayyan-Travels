@@ -12,7 +12,7 @@ const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("toke
 
 /** Landing page for the VAT area: pick Submit VAT Report or Returnable VAT. */
 export default function VatHome() {
-  const [snap, setSnap] = useState({ routes: null, tabby: null, returnable: null });
+  const [snap, setSnap] = useState({ routes: null, tabby: null, pos: null, returnable: null });
   const quarter = currentQuarter();
   const year = currentYear();
 
@@ -25,7 +25,7 @@ export default function VatHome() {
     const vatQs = new URLSearchParams(rangeParams(range)).toString();
     fetch(`${API_BASE}/api/sales/vat-report?${vatQs}`, { headers: authHeaders(), signal: ctrl.signal })
       .then((r) => r.json())
-      .then((j) => j.success && setSnap((s) => ({ ...s, routes: j.data.routes, tabby: j.data.tabby || { count: 0, fee: 0, vat: 0 } })))
+      .then((j) => j.success && setSnap((s) => ({ ...s, routes: j.data.routes, tabby: j.data.tabby || { count: 0, fee: 0, vat: 0 }, pos: j.data.pos || { count: 0, fee: 0, vat: 0 } })))
       .catch(() => {});
 
     const expQs = new URLSearchParams({
@@ -44,9 +44,10 @@ export default function VatHome() {
 
   // Same figure as the Submit VAT Report: VAT on standard rated sales − VAT on standard rated purchases
   const payable =
-    snap.routes && snap.returnable != null ? buildStandardRated(snap.routes, { vat: snap.returnable, net: 0, count: 0 }, snap.tabby).payableVat : null;
-  // Returnable VAT = VAT on the Returnable-VAT expenses + VAT paid to Tabby/Tamara on their fees
-  const returnableTotal = snap.tabby && snap.returnable != null ? Math.round((snap.returnable + snap.tabby.vat) * 100) / 100 : null;
+    snap.routes && snap.returnable != null ? buildStandardRated(snap.routes, { vat: snap.returnable, net: 0, count: 0 }, snap.tabby, snap.pos).payableVat : null;
+  // Returnable VAT = VAT on the Returnable-VAT expenses + VAT paid on the Tabby/Tamara fees + VAT on the POS machine fees
+  const returnableTotal =
+    snap.tabby && snap.returnable != null ? Math.round((snap.returnable + snap.tabby.vat + (snap.pos?.vat || 0)) * 100) / 100 : null;
 
   const cards = [
     {
@@ -71,7 +72,7 @@ export default function VatHome() {
       to: "/vat/return",
       title: "Returnable VAT",
       titleAr: "ضريبة القيمة المضافة المستردة",
-      desc: "VAT you paid on Returnable VAT expenses and on Tabby / Tamara fees — what you can claim back.",
+      desc: "VAT you paid on Returnable VAT expenses, Tabby / Tamara fees and POS machine fees — what you can claim back.",
       icon: ReceiptText,
       iconBg: "from-gray-600 to-gray-900 shadow-slate-900/25",
       accent: "text-slate-800",

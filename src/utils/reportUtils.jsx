@@ -1,6 +1,10 @@
 export const money = (v) =>
   `SAR ${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Payment amounts shown exactly (an exact POS net like 386.8605 is not rounded to 386.86): at least 2 decimals, up to 4.
+export const moneyExact = (v) =>
+  `SAR ${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
 export const compact = (v) =>
   Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
 

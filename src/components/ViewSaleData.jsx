@@ -28,6 +28,7 @@ import {
   Hourglass,
 } from "lucide-react";
 import { formatStay, storedNights } from "../utils/stayDates";
+import { fmtExact } from "./posFee";
 import { Badge } from "../../shadcn/components/ui/badge";
 import { TableCell, TableRow } from "../../shadcn/components/ui/table";
 import { cn } from "../../shadcn/lib/utils";
@@ -36,7 +37,7 @@ import { cn } from "../../shadcn/lib/utils";
 
 const money = (val) => {
   const n = Number(val || 0);
-  return `$${Math.abs(n).toFixed(2)}`;
+  return `$${fmtExact(Math.abs(n))}`;
 };
 
 const paymentTypeColor = {
@@ -370,6 +371,7 @@ function buildSections(invoice, sale) {
                         leg.posTerminalId && `Terminal ${leg.posTerminalId}`,
                         leg.posCardType &&
                           `${leg.posCardType}${leg.posCommissionRate != null ? ` (${leg.posCommissionRate}%)` : ""}`,
+                        leg.posFee != null && `fee ${fmtExact(leg.posFee)} + VAT ${fmtExact(leg.posFeeVat || 0)}`,
                       ]
                         .filter(Boolean)
                         .join(" · ")}

@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "../../shadcn/components/ui/dialog";
 import Select from "react-select";
+import { calculatePosNetAmount, fmtExact, posFeeFields } from "./posFee";
 
 /* ─── Constants ─────────────────────────────────────────── */
 // METHOD_META covers every real paymentType plus the "BANK_ACCOUNT"
@@ -145,18 +146,6 @@ function calculateTabbyNetAmount(orderAmount) {
     totalDeduction: round2(totalDeduction),
     amount: round2(amount),
   };
-}
-
-/* ─── POS commission calculation ─────────────────────────
-   Fee (commission) = commissionRate% of Order Amount
-   Net Amount        = Order Amount - Fee
---------------------------------------------------------- */
-function calculatePosNetAmount(orderAmount, commissionRate) {
-  const order = Number(orderAmount) || 0;
-  const rate = Number(commissionRate) || 0;
-  const fee = round2(order * (rate / 100));
-  const amount = round2(order - fee);
-  return { fee, amount };
 }
 
 const getCustomerType = (id, customerOptions) =>
@@ -488,11 +477,15 @@ function PosFields({
         <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-cyan-200">
           <div className="flex justify-between">
             <span>Commission ({posCommissionRate}%)</span>
-            <span className="font-medium">-{posCalc.fee.toFixed(2)}</span>
+            <span className="font-medium">-{fmtExact(posCalc.fee)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>VAT on commission (15%)</span>
+            <span className="font-medium">-{fmtExact(posCalc.vat)}</span>
           </div>
           <div className="flex justify-between text-sm font-semibold text-cyan-700 pt-1 border-t border-cyan-200 mt-1">
-            <span>Sell Amount (after commission)</span>
-            <span>{posCalc.amount.toFixed(2)}</span>
+            <span>Sell Amount (after commission + VAT)</span>
+            <span>{fmtExact(posCalc.amount)}</span>
           </div>
         </div>
       )}
@@ -744,6 +737,8 @@ export default function PaymentDialog({
         posId: mode === "POS" ? posId : null,
         posCardType: mode === "POS" ? posCardType : null,
         posCommissionRate: mode === "POS" ? posCommissionRate : null,
+        // what the customer paid on the card, the machine's commission and the VAT on it (stored with the sale)
+        ...(mode === "POS" ? posFeeFields(posOrderAmount, posCommissionRate) : {}),
         customerId: mode === "CREDIT" ? customerId : "",
         paidAmount: amount || String(sell),
         paymentLegs: null,
@@ -776,10 +771,18 @@ export default function PaymentDialog({
           bPosCommissionRate:
             selectedCombo.b === "POS" ? (partial.bPosCommissionRate ?? null) : null,
           ...(selectedCombo.a === "POS" && partial.aPosOrderAmount
-            ? { aPosOrderAmount: partial.aPosOrderAmount }
+            ? {
+                aPosOrderAmount: partial.aPosOrderAmount,
+                aPosFee: posFeeFields(partial.aPosOrderAmount, partial.aPosCommissionRate).posFee,
+                aPosFeeVat: posFeeFields(partial.aPosOrderAmount, partial.aPosCommissionRate).posFeeVat,
+              }
             : {}),
           ...(selectedCombo.b === "POS" && partial.bPosOrderAmount
-            ? { bPosOrderAmount: partial.bPosOrderAmount }
+            ? {
+                bPosOrderAmount: partial.bPosOrderAmount,
+                bPosFee: posFeeFields(partial.bPosOrderAmount, partial.bPosCommissionRate).posFee,
+                bPosFeeVat: posFeeFields(partial.bPosOrderAmount, partial.bPosCommissionRate).posFeeVat,
+              }
             : {}),
           ...(aIsTabbyOrTamara
             ? {
@@ -807,6 +810,9 @@ export default function PaymentDialog({
               selectedCombo.a === "POS" ? partial.aPosCardType : null,
             posCommissionRate:
               selectedCombo.a === "POS" ? partial.aPosCommissionRate : null,
+            ...(selectedCombo.a === "POS"
+              ? posFeeFields(partial.aPosOrderAmount, partial.aPosCommissionRate)
+              : {}),
           },
           {
             method: selectedCombo.b,
@@ -820,6 +826,9 @@ export default function PaymentDialog({
               selectedCombo.b === "POS" ? partial.bPosCardType : null,
             posCommissionRate:
               selectedCombo.b === "POS" ? partial.bPosCommissionRate : null,
+            ...(selectedCombo.b === "POS"
+              ? posFeeFields(partial.bPosOrderAmount, partial.bPosCommissionRate)
+              : {}),
           },
         ],
         bankId: partial.aBankId || partial.bBankId || null,

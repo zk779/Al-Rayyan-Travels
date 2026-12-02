@@ -53,15 +53,22 @@ export function summarizeReturnable(expenses) {
 }
 
 export const EMPTY_TABBY = { count: 0, orderAmount: 0, fee: 0, vat: 0, totalDeduction: 0 };
+// POS machine fees: commission + the 15% VAT on it; `pending` = POS payments still without the VAT (not counted yet)
+export const EMPTY_POS = { count: 0, orderAmount: 0, fee: 0, vat: 0, totalDeduction: 0, pending: 0 };
 
 /**
  * Fee + VAT paid to Tabby / Tamara on the period's sales. It comes with the VAT report
  * (the fee is worked out there from each sale's net settlement amount).
  */
 export async function fetchTabbyFees(range, signal) {
+  return (await fetchInputVatFees(range, signal)).tabby;
+}
+
+/** The Tabby / Tamara fees AND the POS machine fees of the period, from the one VAT report request. */
+export async function fetchInputVatFees(range, signal) {
   const qs = new URLSearchParams(rangeParams(range)).toString();
   const res = await fetch(`${API_BASE}/api/sales/vat-report?${qs}`, { headers: authHeaders(), signal });
   const json = await res.json();
-  if (!res.ok || !json.success) throw new Error(json.error || "Failed to load Tabby / Tamara fees");
-  return { ...EMPTY_TABBY, ...(json.data?.tabby || {}) };
+  if (!res.ok || !json.success) throw new Error(json.error || "Failed to load Tabby / Tamara and POS fees");
+  return { tabby: { ...EMPTY_TABBY, ...(json.data?.tabby || {}) }, pos: { ...EMPTY_POS, ...(json.data?.pos || {}) } };
 }

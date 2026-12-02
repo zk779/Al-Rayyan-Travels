@@ -27,7 +27,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../shadcn/components/ui/tooltip";
-import { money, downloadCsv } from "../utils/reportUtils";
+import { money, moneyExact, downloadCsv } from "../utils/reportUtils";
 import { tabbyFromNet } from "./paymentBreakdown";
 
 const PAGE_SIZE = 10;
@@ -172,7 +172,7 @@ export default function ReportDetailTables({ sales = [], refunds = [], expenses 
     if (tab === "sales") {
       downloadCsv(
         `sales-detail-${format(new Date(), "yyyyMMdd-HHmm")}.csv`,
-        ["Date", "Invoice #", "Airline", "Vendor", "Customer", "Tabby/Tamara Order Price", "POS Order Amount", "POS Card Type", "POS Commission Rate", "POS Commission", "POS Net Amount", "Agent", "Method", "Payment Status", "Status", "Net", "Sell", "VAT", "Profit", "Paid"],
+        ["Date", "Invoice #", "Airline", "Vendor", "Customer", "Tabby/Tamara Order Price", "POS Order Amount", "POS Card Type", "POS Commission Rate", "POS Commission", "POS Fee VAT", "POS Net Amount", "Agent", "Method", "Payment Status", "Status", "Net", "Sell", "VAT", "Profit", "Paid"],
         salesSearch.filtered.map((s) => [
           s.date ? format(new Date(s.date), "yyyy-MM-dd") : "",
           s.invoiceNumber,
@@ -186,6 +186,7 @@ export default function ReportDetailTables({ sales = [], refunds = [], expenses 
             ? s.posLegs.map((l) => (l.commissionRate != null ? `${l.commissionRate}%` : "")).filter(Boolean).join(" / ")
             : "",
           s.hasPos ? s.posCommission?.toFixed(2) : "",
+          s.hasPos ? (s.posFeeVat || 0).toFixed(2) : "",
           s.hasPos ? s.posNetAmount?.toFixed(2) : "",
           s.agent,
           s.paymentMethod,
@@ -430,6 +431,12 @@ export default function ReportDetailTables({ sales = [], refunds = [], expenses 
                                               <span className="opacity-80">Commission</span>
                                               <span className="font-semibold">{money(l.commission)}</span>
                                             </div>
+                                            {l.feeVat > 0 && (
+                                              <div className="flex justify-between gap-4">
+                                                <span className="opacity-80">VAT on commission</span>
+                                                <span className="font-semibold">{money(l.feeVat)}</span>
+                                              </div>
+                                            )}
                                             <div className="flex justify-between gap-4 border-t border-white/20 pt-1">
                                               <span className="opacity-80">Net Amount</span>
                                               <span className="font-semibold">{money(l.netAmount)}</span>
@@ -445,8 +452,8 @@ export default function ReportDetailTables({ sales = [], refunds = [], expenses 
                               )}
                             </TableCell>
                           )}
-                          <TableCell className="text-right tabular-nums">{money(s.netPrice)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{money(s.sellPrice)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{moneyExact(s.netPrice)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{moneyExact(s.sellPrice)}</TableCell>
                           <TableCell className="text-right tabular-nums text-slate-500">{money(s.vatTotal)}</TableCell>
                           <TableCell
                             className={`text-right tabular-nums font-medium ${s.profit < 0 ? "text-rose-600" : "text-emerald-700"}`}

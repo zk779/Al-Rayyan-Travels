@@ -79,7 +79,7 @@ export function buildVatTable(routes) {
  *
  *  Sales:      Domestic sales + Zero-VAT profit (Zero-VAT + Mixed routes) + No-route sales
  *              (Zero-VAT / Mixed routes count their profit only, never their sales)
- *  Purchases:  Domestic purchases + Returnable-VAT expenses + Tabby/Tamara fees
+ *  Purchases:  Domestic purchases + Returnable-VAT expenses + Tabby/Tamara fees + POS machine fees
  *              (Zero-VAT / Mixed routes have no purchases; the expenses and fees count excl. VAT,
  *              each with the VAT paid on it)
  *  Payable VAT = VAT on the sales − VAT on the purchases
@@ -87,8 +87,9 @@ export function buildVatTable(routes) {
  * @param routes      `data.routes` from GET /api/sales/vat-report
  * @param returnable  summarizeReturnable() of the period's Returnable-VAT expenses
  * @param tabby       `data.tabby` from the same report: the fee + VAT paid to Tabby/Tamara
+ * @param pos         `data.pos` from the same report: the commission + VAT taken by the POS machines
  */
-export function buildStandardRated(routes, returnable, tabby) {
+export function buildStandardRated(routes, returnable, tabby, pos) {
   const table = buildVatTable(routes);
   const byKey = Object.fromEntries(table.rows.map((r) => [r.key, r]));
 
@@ -130,6 +131,15 @@ export function buildStandardRated(routes, returnable, tabby) {
     basis: `Fee excl. VAT · ${tb.count} sale${tb.count === 1 ? "" : "s"}`,
     amount: tb.fee || 0,
     vat: tb.vat || 0,
+  });
+  const ps = pos || { count: 0, fee: 0, vat: 0 };
+  purchaseRows.push({
+    key: "POS",
+    label: "POS Machine Fees",
+    labelAr: "رسوم أجهزة نقاط البيع",
+    basis: `Commission excl. VAT · ${ps.count} sale${ps.count === 1 ? "" : "s"}`,
+    amount: ps.fee || 0,
+    vat: ps.vat || 0,
   });
 
   const sum = (rows, field) => fromCents(rows.reduce((a, r) => a + toCents(r[field]), 0));

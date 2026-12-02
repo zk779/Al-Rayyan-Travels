@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "../../shadcn/components/ui/dialog";
 import Select from "react-select";
+import { calculatePosNetAmount, fmtExact, reversePosOrderAmount, posFeeFields } from "./posFee";
 
 /* ─── Constants ─────────────────────────────────────────── */
 // METHOD_META covers every real paymentType plus the "BANK_ACCOUNT"
@@ -158,27 +159,6 @@ function reverseTabbyOrderAmount(netAmount) {
   return round2(orderAmount);
 }
 
-/* ─── POS commission calculation ─────────────────────────
-   Fee (commission) = commissionRate% of Order Amount
-   Net Amount        = Order Amount - Fee
---------------------------------------------------------- */
-function calculatePosNetAmount(orderAmount, commissionRate) {
-  const order = Number(orderAmount) || 0;
-  const rate = Number(commissionRate) || 0;
-  const fee = round2(order * (rate / 100));
-  const amount = round2(order - fee);
-  return { fee, amount };
-}
-
-// Inverse — reconstructs Order Amount from a known Net Amount + commission
-// rate, for re-opening a saved POS payment without a stored orderAmount.
-function reversePosOrderAmount(netAmount, commissionRate) {
-  const net = Number(netAmount) || 0;
-  const rate = Number(commissionRate) || 0;
-  if (rate >= 100) return net;
-  return round2(net / (1 - rate / 100));
-}
-
 const getCustomerType = (id, customerOptions) =>
   customerOptions?.find((o) => o.value === id)?.customerType;
 
@@ -228,6 +208,9 @@ const emptyPartial = (combo = "") => ({
   bPosCommissionRate: null,
   aPosOrderAmount: "",
   bPosOrderAmount: "",
+  // false = a saved POS payment that only had the commission taken off (no VAT yet): shown with a Sync button
+  aPosVatSynced: true,
+  bPosVatSynced: true,
 });
 
 /* ─── Resolves initial state from sale prop ─────────────────
@@ -250,7 +233,8 @@ function resolveState(sale, sell) {
         posId: meta.posId || sale.posId || "",
         posCardType: meta.posCardType || sale.posCardType || "",
         posCommissionRate: meta.posCommissionRate ?? sale.posCommissionRate ?? null,
-        posOrderAmount: meta.posOrderAmount ?? "",
+        posOrderAmount: meta.posOrderAmount ?? sale.posOrderAmount ?? "",
+        posVatSynced: meta.posVatSynced ?? sale.posFeeVat != null,
         partial: emptyPartial(),
       };
     }
@@ -282,6 +266,8 @@ function resolveState(sale, sell) {
         bPosCommissionRate: meta.bPosCommissionRate ?? null,
         aPosOrderAmount: meta.aPosOrderAmount ?? "",
         bPosOrderAmount: meta.bPosOrderAmount ?? "",
+        aPosVatSynced: meta.aPosVatSynced ?? true,
+        bPosVatSynced: meta.bPosVatSynced ?? true,
       },
     };
   }
@@ -328,10 +314,12 @@ function resolveState(sale, sell) {
         bPosCardType: legB?.posCardType ?? "",
         aPosCommissionRate: legA?.posCommissionRate ?? null,
         bPosCommissionRate: legB?.posCommissionRate ?? null,
-        // Order Amount isn't persisted — PosFields reverse-calculates it from
-        // the saved net amount + commission rate when the dialog opens.
-        aPosOrderAmount: "",
-        bPosOrderAmount: "",
+        // Saved with the leg once the VAT on the commission is deducted; older legs have none of it, so
+        // PosFields reverse-calculates the order amount from the saved net + rate and offers to sync.
+        aPosOrderAmount: legA?.posOrderAmount != null ? String(legA.posOrderAmount) : "",
+        bPosOrderAmount: legB?.posOrderAmount != null ? String(legB.posOrderAmount) : "",
+        aPosVatSynced: methodOf(legA) !== "POS" || legA?.posFeeVat != null,
+        bPosVatSynced: methodOf(legB) !== "POS" || legB?.posFeeVat != null,
       },
     };
   }
@@ -350,7 +338,8 @@ function resolveState(sale, sell) {
     posId: sale.pos?.id ?? sale.posId ?? ps?.posId ?? "",
     posCardType: sale.posCardType ?? ps?.cardType ?? "",
     posCommissionRate: sale.posCommissionRate ?? ps?.commissionRate ?? null,
-    posOrderAmount: "",
+    posOrderAmount: sale.posOrderAmount != null ? String(sale.posOrderAmount) : "",
+    posVatSynced: pt !== "POS" || sale.posFeeVat != null,
     partial: emptyPartial(),
   };
 }
@@ -542,6 +531,8 @@ function PosFields({
   setPosCommissionRate,
   posOrderAmount,
   setPosOrderAmount,
+  vatSynced = true,
+  setVatSynced = () => {},
   amount,
   setAmount,
   posOptions,
@@ -558,8 +549,13 @@ function PosFields({
 
   const posCalc = useMemo(() => {
     if (!posOrderAmount || posCommissionRate == null) return null;
-    return calculatePosNetAmount(posOrderAmount, posCommissionRate);
-  }, [posOrderAmount, posCommissionRate]);
+    return calculatePosNetAmount(posOrderAmount, posCommissionRate, vatSynced);
+  }, [posOrderAmount, posCommissionRate, vatSynced]);
+  // what the same payment becomes once the 15% VAT on the commission is deducted (for the Sync button)
+  const syncedCalc = useMemo(() => {
+    if (vatSynced || !posOrderAmount || posCommissionRate == null) return null;
+    return calculatePosNetAmount(posOrderAmount, posCommissionRate, true);
+  }, [vatSynced, posOrderAmount, posCommissionRate]);
 
   // Restores the Order Amount when re-opening a saved POS payment — the
   // Order Amount itself isn't persisted, only the resulting net amount
@@ -576,7 +572,7 @@ function PosFields({
       if (paidNum > 0) {
         seededOrderAmount.current = true;
         setPosOrderAmount(
-          String(reversePosOrderAmount(amount, posCommissionRate)),
+          String(reversePosOrderAmount(amount, posCommissionRate, vatSynced)),
         );
       }
     }
@@ -607,6 +603,7 @@ function PosFields({
             setPosCommissionRate(null);
             setPosOrderAmount("");
             setAmount("");
+            setVatSynced(true); // a new machine / card is a new payment: fee + VAT from the start
           }}
           placeholder="Select POS machine"
           menuPortalTarget={document.body}
@@ -630,6 +627,7 @@ function PosFields({
               setPosCommissionRate(o?.commissionRate ?? null);
               setPosOrderAmount("");
               setAmount("");
+              setVatSynced(true);
             }}
             placeholder="Select card type"
             menuPortalTarget={document.body}
@@ -661,11 +659,39 @@ function PosFields({
         <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-cyan-200">
           <div className="flex justify-between">
             <span>Commission ({posCommissionRate}%)</span>
-            <span className="font-medium">-{posCalc.fee.toFixed(2)}</span>
+            <span className="font-medium">-{fmtExact(posCalc.fee)}</span>
           </div>
+          {vatSynced && (
+            <div className="flex justify-between">
+              <span>VAT on commission (15%)</span>
+              <span className="font-medium">-{fmtExact(posCalc.vat)}</span>
+            </div>
+          )}
           <div className="flex justify-between text-sm font-semibold text-cyan-700 pt-1 border-t border-cyan-200 mt-1">
-            <span>Sell Amount (after commission)</span>
-            <span>{posCalc.amount.toFixed(2)}</span>
+            <span>{vatSynced ? "Sell Amount (after commission + VAT)" : "Sell Amount (after commission)"}</span>
+            <span>{fmtExact(posCalc.amount)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* A payment saved with only the commission deducted: offer to add the 15% VAT on it. Gone once synced. */}
+      {syncedCalc && (
+        <div
+          className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900"
+          data-testid="pos-sync"
+        >
+          <p>Only the commission was deducted on this payment — the 15% VAT on it is missing.</p>
+          <div className="flex items-center justify-between gap-2">
+            <span className="tabular-nums">
+              Net {fmtExact(posCalc.amount)} → <b>{fmtExact(syncedCalc.amount)}</b> (VAT −{fmtExact(syncedCalc.vat)})
+            </span>
+            <button
+              type="button"
+              onClick={() => setVatSynced(true)}
+              className="shrink-0 rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+            >
+              Sync fee + VAT
+            </button>
           </div>
         </div>
       )}
@@ -697,6 +723,7 @@ export default function EditPaymentDialog({
   customerOptions = [],
   bankOptions = [],
   posOptions = [],
+  defaultBranchId = null, // the sale's branch: where a saved POS payment has no machine recorded
   onConfirm,
 }) {
   const sell = Number(sellPrice) || 0;
@@ -708,6 +735,32 @@ export default function EditPaymentDialog({
     if (open) setS(resolveState(sale, sell));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Payments saved before the POS machine was recorded have a card type and rate but no machine. The sale's own
+  // branch tells which one it was: the branch's POS (when it has exactly one), else the only POS there is.
+  const inferredPosId = useMemo(() => {
+    const ofBranch = defaultBranchId
+      ? posOptions.filter((o) => String(o.branchId || "") === String(defaultBranchId))
+      : [];
+    if (ofBranch.length === 1) return ofBranch[0].value;
+    if (posOptions.length === 1) return posOptions[0].value;
+    return "";
+  }, [posOptions, defaultBranchId]);
+  useEffect(() => {
+    if (!inferredPosId) return;
+    setS((prev) => {
+      let next = prev;
+      if (prev.mode === "POS" && !prev.posId && prev.posCardType) next = { ...next, posId: inferredPosId };
+      if (prev.mode === "PARTIAL") {
+        for (const side of ["a", "b"]) {
+          if (prev.partial[`${side}PosCardType`] && !prev.partial[`${side}PosId`]) {
+            next = { ...next, partial: { ...next.partial, [`${side}PosId`]: inferredPosId } };
+          }
+        }
+      }
+      return next;
+    });
+  }, [inferredPosId, open, s.mode, s.partial.combo]);
 
   const patch = (obj) => setS((prev) => ({ ...prev, ...obj }));
   const patchPartial = (obj) =>
@@ -723,6 +776,7 @@ export default function EditPaymentDialog({
       posCardType: "",
       posCommissionRate: null,
       posOrderAmount: "",
+      posVatSynced: true,
       partial: emptyPartial(),
     });
 
@@ -769,6 +823,8 @@ export default function EditPaymentDialog({
           setPosCommissionRate={set("PosCommissionRate")}
           posOrderAmount={s.partial[`${side}PosOrderAmount`]}
           setPosOrderAmount={set("PosOrderAmount")}
+          vatSynced={s.partial[`${side}PosVatSynced`] ?? true}
+          setVatSynced={set("PosVatSynced")}
           amount={s.partial[`${side}Amount`]}
           setAmount={set("Amount")}
           posOptions={posOptions}
@@ -858,9 +914,11 @@ export default function EditPaymentDialog({
               ...(s.mode === "POS" && s.posOrderAmount
                 ? {
                     posOrderAmount: s.posOrderAmount,
+                    posVatSynced: s.posVatSynced,
                     posFeeBreakdown: calculatePosNetAmount(
                       s.posOrderAmount,
                       s.posCommissionRate,
+                      s.posVatSynced,
                     ),
                   }
                 : {}),
@@ -876,6 +934,12 @@ export default function EditPaymentDialog({
             posId: s.mode === "POS" ? s.posId : null,
             posCardType: s.mode === "POS" ? s.posCardType : null,
             posCommissionRate: s.mode === "POS" ? s.posCommissionRate : null,
+            // stored with the sale once the VAT on the commission is deducted (null = still commission only)
+            ...(s.mode === "POS"
+              ? s.posVatSynced
+                ? posFeeFields(s.posOrderAmount, s.posCommissionRate)
+                : { posOrderAmount: null, posFee: null, posFeeVat: null }
+              : {}),
             paidAmount: s.amount || String(sell),
           }
         : {
@@ -909,10 +973,28 @@ export default function EditPaymentDialog({
                   ? (s.partial.bPosCommissionRate ?? null)
                   : null,
               ...(selectedCombo.a === "POS" && s.partial.aPosOrderAmount
-                ? { aPosOrderAmount: s.partial.aPosOrderAmount }
+                ? {
+                    aPosOrderAmount: s.partial.aPosOrderAmount,
+                    aPosVatSynced: s.partial.aPosVatSynced,
+                    ...(s.partial.aPosVatSynced
+                      ? {
+                          aPosFee: posFeeFields(s.partial.aPosOrderAmount, s.partial.aPosCommissionRate).posFee,
+                          aPosFeeVat: posFeeFields(s.partial.aPosOrderAmount, s.partial.aPosCommissionRate).posFeeVat,
+                        }
+                      : {}),
+                  }
                 : {}),
               ...(selectedCombo.b === "POS" && s.partial.bPosOrderAmount
-                ? { bPosOrderAmount: s.partial.bPosOrderAmount }
+                ? {
+                    bPosOrderAmount: s.partial.bPosOrderAmount,
+                    bPosVatSynced: s.partial.bPosVatSynced,
+                    ...(s.partial.bPosVatSynced
+                      ? {
+                          bPosFee: posFeeFields(s.partial.bPosOrderAmount, s.partial.bPosCommissionRate).posFee,
+                          bPosFeeVat: posFeeFields(s.partial.bPosOrderAmount, s.partial.bPosCommissionRate).posFeeVat,
+                        }
+                      : {}),
+                  }
                 : {}),
               ...(aIsTabbyOrTamara
                 ? {
@@ -1096,6 +1178,8 @@ export default function EditPaymentDialog({
                 setPosCommissionRate={(v) => patch({ posCommissionRate: v })}
                 posOrderAmount={s.posOrderAmount}
                 setPosOrderAmount={(v) => patch({ posOrderAmount: v })}
+                vatSynced={s.posVatSynced ?? true}
+                setVatSynced={(v) => patch({ posVatSynced: v })}
                 amount={s.amount}
                 setAmount={(v) => patch({ amount: v })}
                 posOptions={posOptions}

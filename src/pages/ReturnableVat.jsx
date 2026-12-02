@@ -31,7 +31,7 @@ import {
 import VatPeriodPicker from "../components/vat/VatPeriodPicker";
 import { PrintLetterhead, SarAmount } from "../components/vat/vatCommon";
 import { money } from "../components/vat/vatFormat";
-import { EMPTY_TABBY, fetchReturnableExpenses, fetchTabbyFees, summarizeReturnable } from "../components/vat/returnableVat";
+import { EMPTY_POS, EMPTY_TABBY, fetchInputVatFees, fetchReturnableExpenses, summarizeReturnable } from "../components/vat/returnableVat";
 import { useVatPeriod } from "../components/vat/vatPeriod";
 
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -44,6 +44,7 @@ export default function ReturnableVat() {
 
   const [expenses, setExpenses] = useState([]);
   const [tabby, setTabby] = useState(EMPTY_TABBY);
+  const [pos, setPos] = useState(EMPTY_POS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,21 +54,24 @@ export default function ReturnableVat() {
     if (!ready) {
       setExpenses([]);
       setTabby(EMPTY_TABBY);
+      setPos(EMPTY_POS);
       setError("");
       return undefined;
     }
     const ctrl = new AbortController();
     setLoading(true);
     setError("");
-    Promise.all([fetchReturnableExpenses(range, ctrl.signal), fetchTabbyFees(range, ctrl.signal)])
+    Promise.all([fetchReturnableExpenses(range, ctrl.signal), fetchInputVatFees(range, ctrl.signal)])
       .then(([rows, fees]) => {
         setExpenses(rows);
-        setTabby(fees);
+        setTabby(fees.tabby);
+        setPos(fees.pos);
       })
       .catch((err) => {
         if (err.name === "AbortError") return;
         setExpenses([]);
         setTabby(EMPTY_TABBY);
+        setPos(EMPTY_POS);
         setError(err.message);
       })
       .finally(() => {
@@ -93,9 +97,9 @@ export default function ReturnableVat() {
   }, [expenses]);
 
   const missingVat = expenses.filter((e) => e.vatAmount == null).length;
-  // everything we can claim back: VAT on the expenses + VAT on the Tabby / Tamara fees
-  const totalReturnable = r2(totals.vat + tabby.vat);
-  const hasAnything = expenses.length > 0 || tabby.count > 0;
+  // everything we can claim back: VAT on the expenses + VAT on the Tabby / Tamara fees + VAT on the POS machine fees
+  const totalReturnable = r2(totals.vat + tabby.vat + pos.vat);
+  const hasAnything = expenses.length > 0 || tabby.count > 0 || pos.count > 0 || pos.pending > 0;
 
   return (
     <div className="min-h-screen print:min-h-0">
@@ -186,7 +190,7 @@ export default function ReturnableVat() {
                           </>
                         )}
                       </p>
-                      <p className="mt-1 text-[11px] text-gray-400">VAT on the approved Returnable VAT expenses + VAT paid to Tabby / Tamara on their fees</p>
+                      <p className="mt-1 text-[11px] text-gray-400">VAT on the approved Returnable VAT expenses + VAT paid on the Tabby / Tamara fees and the POS machine fees</p>
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
                       <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">VAT rate 15%</span>
@@ -196,14 +200,17 @@ export default function ReturnableVat() {
                         {totals.count} expense{totals.count === 1 ? "" : "s"}
                         <span className="opacity-40">•</span>
                         {tabby.count} Tabby / Tamara sale{tabby.count === 1 ? "" : "s"}
+                        <span className="opacity-40">•</span>
+                        {pos.count} POS sale{pos.count === 1 ? "" : "s"}
                       </span>
                     </div>
                   </div>
-                  <div className="relative mt-5 grid grid-cols-3 gap-2 text-xs">
+                  <div className="relative mt-5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                     {[
                       ["VAT · Returnable VAT expenses", totals.vat],
                       ["Tabby / Tamara · fees (excl. VAT)", tabby.fee],
                       ["VAT · Tabby / Tamara fees", tabby.vat],
+                      ["VAT · POS machine fees", pos.vat],
                     ].map(([l, v]) => (
                       <div key={l} className="rounded-xl bg-white/10 px-3 py-2.5">
                         <p className="text-gray-300">{l}</p>
@@ -251,6 +258,45 @@ export default function ReturnableVat() {
                     Worked out from each Tabby / Tamara sale (including the Tabby / Tamara part of a split payment): the order amount is
                     rebuilt from the net amount saved on the sale, then fee = order × 6.99% + 1.5 SAR and VAT = 15% of the fee.
                   </p>
+                </div>
+
+                {/* POS machine fees */}
+                <div className="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/80">
+                  <h2 className="flex items-center gap-2 px-5 pt-5 text-[15px] font-semibold text-slate-900">
+                    <Wallet size={16} className="text-slate-600" /> POS machine fees
+                    <span className="text-xs font-normal text-slate-400">({pos.count} sale{pos.count === 1 ? "" : "s"})</span>
+                  </h2>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full min-w-[520px] text-sm">
+                      <thead>
+                        <tr className="border-y border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                          <th className="px-5 py-2.5 text-right">Order amount</th>
+                          <th className="px-5 py-2.5 text-right">Commission</th>
+                          <th className="px-5 py-2.5 text-right">VAT (15% of commission)</th>
+                          <th className="px-5 py-2.5 text-right">Total deduction</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr className="vat-print-exact bg-slate-100" data-testid="pos-fees-row">
+                          <td className="px-5 py-3 text-right">{loading ? <Skeleton /> : <SarAmount value={pos.orderAmount} className="text-slate-700" />}</td>
+                          <td className="px-5 py-3 text-right">{loading ? <Skeleton /> : <SarAmount value={pos.fee} className="text-slate-700" />}</td>
+                          <td className="px-5 py-3 text-right">{loading ? <Skeleton /> : <SarAmount value={pos.vat} className="text-base font-bold text-slate-900" />}</td>
+                          <td className="px-5 py-3 text-right">{loading ? <Skeleton /> : <SarAmount value={pos.totalDeduction} className="font-semibold text-slate-900" />}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="px-5 pb-4 pt-3 text-[11px] text-slate-400">
+                    The commission and the 15% VAT on it that the POS machines took on single POS sales and on the POS part of split payments,
+                    as saved with each payment.
+                  </p>
+                  {pos.pending > 0 && !loading && (
+                    <div className="mx-5 mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 print:hidden" data-testid="pos-pending">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      {pos.pending} POS payment{pos.pending === 1 ? " only has" : "s only have"} the commission deducted — their VAT is not counted yet.
+                      Open {pos.pending === 1 ? "it" : "them"} in the Sales Report → Edit → Payment and press &quot;Sync fee + VAT&quot;.
+                    </div>
+                  )}
                 </div>
 
                 {/* By branch */}
