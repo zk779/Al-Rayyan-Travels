@@ -22,6 +22,7 @@ import {
   TrendingUp,
   Filter,
   Building2,
+  UserCog,
 } from "lucide-react";
 
 import {
@@ -75,6 +76,7 @@ import { appToast } from "../../../shadcn/components/ui/appToast";
 import { useAuth } from "../../context/AuthContext"; // ✅ ADD THIS — adjust relative path if needed
 import { useIsAdmin } from "../../utils/useIsAdmin";
 import MoveBranchDialog from "../MoveBranchDialog";
+import ChangeAgentDialog from "../ChangeAgentDialog";
 import CopyableCell from "../copyAble";
 import ExportSalesReport from "./ExportSalesReport";
 
@@ -181,6 +183,7 @@ export default function DetailedReportTab({
   // ADMIN only: push a sale to any branch
   const isAdminUser = useIsAdmin();
   const [moveTarget, setMoveTarget] = useState(null);
+  const [agentTarget, setAgentTarget] = useState(null);
   const canRecordPaymentPerm = hasPermission("PAYMENT_CREATE");
 
   const [rows, setRows] = useState(salesData);
@@ -734,6 +737,15 @@ export default function DetailedReportTab({
                                       Move to Branch
                                     </DropdownMenuItem>
                                   )}
+                                  {/* ADMIN only — change the agent (the user who created it) of this invoice */}
+                                  {isAdminUser && (
+                                    <DropdownMenuItem
+                                      onClick={() => setAgentTarget(sale)}
+                                    >
+                                      <UserCog className="mr-2 h-4 w-4" />
+                                      Change Agent
+                                    </DropdownMenuItem>
+                                  )}
                                   {/* ✅ RBAC — Record Payment needs PAYMENT_CREATE (already folded into canRecordPayment) */}
                                   {canRecordPayment && (
                                     <DropdownMenuItem
@@ -857,6 +869,29 @@ export default function DetailedReportTab({
               prev.map((r) =>
                 r.invoiceId === moveTarget?.invoiceId
                   ? { ...r, branchId: moved.branchId, branchName: moved.branchName, branchCode: moved.branchCode }
+                  : r,
+              ),
+            )
+          }
+        />
+      )}
+
+      {isAdminUser && (
+        <ChangeAgentDialog
+          sale={agentTarget}
+          open={!!agentTarget}
+          onOpenChange={(v) => {
+            if (!v) {
+              setAgentTarget(null);
+              releasePointerEventsLock();
+            }
+          }}
+          onChanged={(changed) =>
+            // every row of that invoice now shows the new agent
+            setRows((prev) =>
+              prev.map((r) =>
+                r.invoiceId === agentTarget?.invoiceId
+                  ? { ...r, createdById: changed.agentId, createdByName: changed.agentName, createdByEmail: changed.agentEmail }
                   : r,
               ),
             )

@@ -58,6 +58,8 @@ import {
 	ChevronsRight,
 	Scale,
 	Pointer,
+	ArrowDown,
+	ArrowUp,
 } from "lucide-react";
 import { Checkbox } from "../../shadcn/components/ui/checkbox";
 import { format } from "date-fns";
@@ -645,8 +647,8 @@ function LedgerRow({ entry }) {
 					{entryBadge(entry.entryType)}
 				</TableCell>
 
-				{/* Reference summary */}
-				<TableCell className="py-3 max-w-[180px]">
+				{/* Reference summary — the cell wraps (table cells default to no-wrap), so a long remark stays inside it */}
+				<TableCell className="py-3 min-w-[200px] max-w-[320px] whitespace-normal">
 					<div className="text-xs text-gray-600 space-y-0.5">
 						{details?.sale?.pnr && (
 							<div className="flex items-center gap-1 font-mono font-semibold text-slate-700">
@@ -673,7 +675,9 @@ function LedgerRow({ entry }) {
 							<span className="font-mono text-slate-700">{details.invoice.invoiceNo}</span>
 						)}
 						{!hasExpandable && entry.remarks && (
-							<span className="text-gray-500 italic">{entry.remarks}</span>
+							<span className="block break-words whitespace-normal text-gray-500 italic leading-snug line-clamp-3" title={entry.remarks}>
+								{entry.remarks}
+							</span>
 						)}
 					</div>
 				</TableCell>
@@ -864,6 +868,9 @@ export default function LedgerComponent() {
 	// matching `applied` in one go (no server-side pagination); `page`/
 	// `limit` below are purely a client-side slice, so changing them never
 	// triggers a refetch. Same approach as Sales Report / Refunds.
+	// Newest first (the order the API returns) or oldest first — just the same entries reversed, so each
+	// row keeps the running balance it was given.
+	const [sortOrder, setSortOrder] = useState("desc");
 	const [page, setPage]       = useState(1);
 	const [limit, setLimit]     = useState(50); // page size — user-adjustable via dropdown
 	const [total, setTotal]     = useState(0);
@@ -934,10 +941,11 @@ export default function LedgerComponent() {
 
 	// Client-side page slice of the already-fetched full result set.
 	const totalPages = Math.max(Math.ceil(total / limit), 1);
+	const sortedEntries = useMemo(() => (sortOrder === "asc" ? [...entries].reverse() : entries), [entries, sortOrder]);
 	const pagedEntries = useMemo(() => {
 		const start = (page - 1) * limit;
-		return entries.slice(start, start + limit);
-	}, [entries, page, limit]);
+		return sortedEntries.slice(start, start + limit);
+	}, [sortedEntries, page, limit]);
 
 	// Totals for entries on the CURRENT page only.
 	const pageTotals = useMemo(() =>
@@ -994,7 +1002,7 @@ export default function LedgerComponent() {
 	const exportCSV = () => {
 		const rows = [
 			["Date", "Account", "Account Type", "Entry Type", "PNR", "Passenger", "Debit", "Credit", "Balance", "Remarks"],
-			...entries.map((e) => [
+			...sortedEntries.map((e) => [
 				format(new Date(e.transactionDate), "yyyy-MM-dd"),
 				e.account?.name || "",
 				e.account?.type || "",
@@ -1275,6 +1283,16 @@ export default function LedgerComponent() {
 									{total.toLocaleString()} Total
 								</Badge>
 							)}
+							{/* Sort order */}
+							<Select value={sortOrder} onValueChange={(v) => { setSortOrder(v); setPage(1); }}>
+								<SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Sort order">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="desc" className="text-xs">Newest first</SelectItem>
+									<SelectItem value="asc" className="text-xs">Oldest first</SelectItem>
+								</SelectContent>
+							</Select>
 							{/* Page size selector */}
 							<Select value={String(limit)} onValueChange={(v) => { setLimit(Number(v)); setPage(1); }}>
 								<SelectTrigger className="h-8 w-[110px] text-xs">
@@ -1333,7 +1351,18 @@ export default function LedgerComponent() {
 							<Table>
 								<TableHeader>
 								<TableRow className="bg-gray-50 hover:bg-gray-50 border-b border-gray-200">
-									<TableHead className="text-xs font-bold text-gray-500 uppercase tracking-wide py-3 pl-4">Date</TableHead>
+									<TableHead className="text-xs font-bold text-gray-500 uppercase tracking-wide py-3 pl-4">
+										<button
+											type="button"
+											onClick={() => { setSortOrder((o) => (o === "desc" ? "asc" : "desc")); setPage(1); }}
+											className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-gray-800"
+											title={sortOrder === "desc" ? "Newest first — click for oldest first" : "Oldest first — click for newest first"}
+											data-testid="date-sort"
+										>
+											Date
+											{sortOrder === "desc" ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />}
+										</button>
+									</TableHead>
 									<TableHead className="text-xs font-bold text-gray-500 uppercase tracking-wide py-3 pl-4">Doc#</TableHead>
 									<TableHead className="text-xs font-bold text-gray-500 uppercase tracking-wide py-3">Account</TableHead>
 									<TableHead className="text-xs font-bold text-gray-500 uppercase tracking-wide py-3">Entry</TableHead>

@@ -38,6 +38,7 @@ import PaymentDialog from "./PaymentDialog";
 import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
+import AgentPicker from "./AgentPicker";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -147,6 +148,8 @@ export default function SalesTabComponent() {
   // ADMIN only: put the sale in another branch ('' = the creator's own)
   const isAdminUser = useIsAdmin();
   const [branchId, setBranchId] = useState("");
+  // ADMIN only: create the sale under another agent ('' = the admin's own name)
+  const [agentId, setAgentId] = useState("");
   const [uiSales, setUiSales] = useState([]);
   const [destinationDialog, setDestinationDialog] = useState({
     open: false,
@@ -581,6 +584,7 @@ export default function SalesTabComponent() {
     const payload = {
       saleDate: saleDate.toISOString(),
       ...(isAdminUser && branchId ? { branchId } : {}),
+      ...(isAdminUser && agentId ? { agentId } : {}),
       sales: cleanedSales.map((s) => ({
         airlineId: s.airlineId,
         vendorId: s.vendorId,
@@ -711,6 +715,7 @@ export default function SalesTabComponent() {
           </Popover>
         </div>
         <BranchPicker value={branchId} onChange={setBranchId} />
+        <AgentPicker value={agentId} onChange={setAgentId} />
       </div>
 
       {/* Header */}

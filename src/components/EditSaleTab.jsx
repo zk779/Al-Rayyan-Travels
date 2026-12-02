@@ -38,6 +38,7 @@ import { appToast } from "../../shadcn/components/ui/appToast";
 import { useAuth } from "../context/AuthContext";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
+import AgentPicker from "./AgentPicker";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -113,6 +114,9 @@ export default function EditSalesTab({ saleId }) {
   const isAdminUser = useIsAdmin();
   const [branchId, setBranchId] = useState("");
   const [originalBranchId, setOriginalBranchId] = useState("");
+  // ADMIN only: change the agent (the user who created the invoice)
+  const [agentId, setAgentId] = useState("");
+  const [originalAgentId, setOriginalAgentId] = useState("");
   const [fetching, setFetching] = useState(true);
   const [fetchError, setFetchError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -154,6 +158,8 @@ export default function EditSalesTab({ saleId }) {
         setInvoiceNo(inv.invoiceNo || "");
         setBranchId(inv.branch?.id || inv.branchId || "");
         setOriginalBranchId(inv.branch?.id || inv.branchId || "");
+        setAgentId(inv.createdById || inv.user?.id || "");
+        setOriginalAgentId(inv.createdById || inv.user?.id || "");
         if (inv.saleDate) setSaleDate(new Date(inv.saleDate));
         setUiSales((inv.sales || []).map((s) => withVendorParts({ ...s })));
       } catch (err) {
@@ -439,6 +445,9 @@ export default function EditSalesTab({ saleId }) {
       ...(isAdminUser && branchId && branchId !== originalBranchId
         ? { branchId }
         : {}),
+      ...(isAdminUser && agentId && agentId !== originalAgentId
+        ? { agentId }
+        : {}),
       sales: uiSales.map((s) => ({
         id: s.id,
         airlineId: s.airlineId,
@@ -633,6 +642,11 @@ export default function EditSalesTab({ saleId }) {
             <BranchPicker
               value={branchId}
               onChange={setBranchId}
+              allowDefault={false}
+            />
+            <AgentPicker
+              value={agentId}
+              onChange={setAgentId}
               allowDefault={false}
             />
           </div>
