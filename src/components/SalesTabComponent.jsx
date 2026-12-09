@@ -39,7 +39,8 @@ import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
 import AgentPicker from "./AgentPicker";
-import { fmtExact } from "./posFee";
+import AmountInput from "./AmountInput";
+import { fmtTrunc } from "./posFee";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -737,7 +738,7 @@ export default function SalesTabComponent() {
       {/* Sales Cards */}
       <div className="space-y-3">
         {uiSales.map((item, index) => {
-          const profit = fmtExact(
+          const profit = fmtTrunc(
             (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0),
           );
 
@@ -981,8 +982,7 @@ export default function SalesTabComponent() {
                     <RequiredLabel>
                       Sell <SaudiRiyal size={15} />
                     </RequiredLabel>
-                    <Input
-                      type="tel"
+                    <AmountInput
                       value={item.sellPrice}
                       onChange={(e) =>
                         updateSale(item.id, "sellPrice", e.target.value)
@@ -998,12 +998,11 @@ export default function SalesTabComponent() {
                       Paid <SaudiRiyal size={15} />
                       {item.sellPrice > 0 && (
                         <span className="text-red-500 ml-1">
-                          {(item.sellPrice - item.paidAmount).toFixed(2)} Due
+                          {fmtTrunc(item.sellPrice - item.paidAmount)} Due
                         </span>
                       )}
                     </Label>
-                    <Input
-                      type="tel"
+                    <AmountInput
                       value={item.paidAmount}
                       readOnly
                       placeholder="0.00"
@@ -1073,7 +1072,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Net Total",
-                value: fmtExact(totals.net),
+                value: fmtTrunc(totals.net),
                 color: "blue",
               },
               {
@@ -1083,7 +1082,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Sell Total",
-                value: fmtExact(totals.sell),
+                value: fmtTrunc(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -1102,7 +1101,7 @@ export default function SalesTabComponent() {
               },
               {
                 label: "Total Profit",
-                value: fmtExact(totals.profit),
+                value: fmtTrunc(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (

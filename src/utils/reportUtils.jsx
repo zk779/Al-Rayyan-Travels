@@ -1,9 +1,9 @@
-export const money = (v) =>
-  `SAR ${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+import { fmtTrunc } from "../components/posFee";
+// 2 fixed decimals, cut — never rounded up (a total of 1234.567 reads SAR 1,234.56).
+export const money = (v) => `SAR ${fmtTrunc(v, true)}`;
 
-// Payment amounts shown exactly (an exact POS net like 386.8605 is not rounded to 386.86): at least 2 decimals, up to 4.
-export const moneyExact = (v) =>
-  `SAR ${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+// Payment amounts: 2 fixed decimals, cut — never rounded up (2036.8605 -> SAR 2,036.86).
+export const moneyExact = (v) => `SAR ${fmtTrunc(v, true)}`;
 
 export const compact = (v) =>
   Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });

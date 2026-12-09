@@ -10,14 +10,22 @@ const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 // binary floating-point noise (2.7299999999999995 -> 2.73).
 const exact = (n) => Math.round(Number(n) * 1e8) / 1e8;
 
-/** An amount exactly as it is: at least 2 decimals, more only when it really has them (0.4095, 386.8605). */
-export function fmtExact(n) {
-  const v = exact(n);
+/**
+ * How an amount is SHOWN: 2 fixed decimals, cut — never rounded up (769.838999 -> 769.83, 2036.8605 -> 2036.86).
+ * What is stored and calculated stays exact; only the display is cut.
+ */
+export function fmtTrunc(n, grouped = false) {
+  const v = Number(n);
   if (!isFinite(v)) return "0.00";
-  const s = String(v);
-  const [i, d = ""] = s.split(".");
-  return d.length >= 2 ? s : `${i}.${d.padEnd(2, "0")}`;
+  const clean = Math.round(v * 1e8) / 1e8; // floating-point noise (769.8389999999999) is not a real digit
+  const [i, d = ""] = Math.abs(clean).toFixed(8).split(".");
+  const cents = d.slice(0, 2);
+  const sign = clean < 0 && (Number(i) > 0 || /[1-9]/.test(cents)) ? "-" : "";
+  return `${sign}${grouped ? Number(i).toLocaleString("en-US") : i}.${cents}`;
 }
+
+/** An input's text while it is NOT being typed in: the exact value, shown with 2 cut decimals ("" stays ""). */
+export const showAmount = (v) => (v === "" || v == null || isNaN(Number(v)) ? (v ?? "") : fmtTrunc(v));
 
 export function calculatePosNetAmount(orderAmount, commissionRate, withVat = true) {
   const order = Number(orderAmount) || 0;

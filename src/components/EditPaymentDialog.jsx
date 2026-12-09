@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "../../shadcn/components/ui/dialog";
 import Select from "react-select";
-import { calculatePosNetAmount, fmtExact, reversePosOrderAmount, posFeeFields } from "./posFee";
+import { calculatePosNetAmount, fmtTrunc, reversePosOrderAmount, showAmount, posFeeFields } from "./posFee";
 
 /* ─── Constants ─────────────────────────────────────────── */
 // METHOD_META covers every real paymentType plus the "BANK_ACCOUNT"
@@ -659,17 +659,17 @@ function PosFields({
         <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-cyan-200">
           <div className="flex justify-between">
             <span>Commission ({posCommissionRate}%)</span>
-            <span className="font-medium">-{fmtExact(posCalc.fee)}</span>
+            <span className="font-medium">-{fmtTrunc(posCalc.fee)}</span>
           </div>
           {vatSynced && (
             <div className="flex justify-between">
               <span>VAT on commission (15%)</span>
-              <span className="font-medium">-{fmtExact(posCalc.vat)}</span>
+              <span className="font-medium">-{fmtTrunc(posCalc.vat)}</span>
             </div>
           )}
           <div className="flex justify-between text-sm font-semibold text-cyan-700 pt-1 border-t border-cyan-200 mt-1">
             <span>{vatSynced ? "Sell Amount (after commission + VAT)" : "Sell Amount (after commission)"}</span>
-            <span>{fmtExact(posCalc.amount)}</span>
+            <span>{fmtTrunc(posCalc.amount)}</span>
           </div>
         </div>
       )}
@@ -683,7 +683,7 @@ function PosFields({
           <p>Only the commission was deducted on this payment — the 15% VAT on it is missing.</p>
           <div className="flex items-center justify-between gap-2">
             <span className="tabular-nums">
-              Net {fmtExact(posCalc.amount)} → <b>{fmtExact(syncedCalc.amount)}</b> (VAT −{fmtExact(syncedCalc.vat)})
+              Net {fmtTrunc(posCalc.amount)} → <b>{fmtTrunc(syncedCalc.amount)}</b> (VAT −{fmtTrunc(syncedCalc.vat)})
             </span>
             <button
               type="button"
@@ -705,7 +705,7 @@ function PosFields({
         </Label>
         <Input
           type="number"
-          value={amount}
+          value={showAmount(amount)}
           readOnly
           disabled
           placeholder="0.00"
@@ -1056,10 +1056,12 @@ export default function EditPaymentDialog({
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
+        {/* max height + scroll: a split payment with a POS leg is taller than many screens; without this the
+            Confirm button ends up off-screen and unreachable. The Confirm button stays pinned at the bottom. */}
         <DialogContent
-          className={
+          className={`max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain ${
             s.mode === "PARTIAL" && partialHasPos ? "max-w-2xl" : "max-w-md"
-          }
+          }`}
         >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
@@ -1245,7 +1247,7 @@ export default function EditPaymentDialog({
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-600 font-semibold">
                       <SaudiRiyal size={10} className="inline mr-0.5" />
-                      {partialTotal.toFixed(2)}
+                      {fmtTrunc(partialTotal)}
                     </span>
                     <Badge
                       className={`text-xs ${
@@ -1256,7 +1258,7 @@ export default function EditPaymentDialog({
                     >
                       {Math.abs(partialRemaining) < 0.01
                         ? "✓ Balanced"
-                        : `Remaining: ${partialRemaining.toFixed(2)}`}
+                        : `Remaining: ${fmtTrunc(partialRemaining)}`}
                     </Badge>
                   </div>
                 </div>
@@ -1265,13 +1267,15 @@ export default function EditPaymentDialog({
           )}
 
           {s.mode && (
-            <Button
-              onClick={handleConfirm}
-              disabled={!isValid()}
-              className="w-full bg-gradient-primary text-white mt-1"
-            >
-              Confirm Payment
-            </Button>
+            <div className="sticky bottom-0 z-10 -mx-6 -mb-6 border-t bg-background/95 px-6 pb-6 pt-3 backdrop-blur">
+              <Button
+                onClick={handleConfirm}
+                disabled={!isValid()}
+                className="w-full bg-gradient-primary text-white"
+              >
+                Confirm Payment
+              </Button>
+            </div>
           )}
         </DialogContent>
       </Dialog>

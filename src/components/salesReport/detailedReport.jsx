@@ -77,7 +77,7 @@ import { useAuth } from "../../context/AuthContext"; // ✅ ADD THIS — adjust 
 import { useIsAdmin } from "../../utils/useIsAdmin";
 import MoveBranchDialog from "../MoveBranchDialog";
 import ChangeAgentDialog from "../ChangeAgentDialog";
-import { fmtExact } from "../posFee";
+import { fmtTrunc } from "../posFee";
 import CopyableCell from "../copyAble";
 import ExportSalesReport from "./ExportSalesReport";
 
@@ -655,7 +655,7 @@ export default function DetailedReportTab({
                                 <SaudiRiyal size={15} />
                                 {isRefunded
                                   ? `-${sale.refund?.netRefundToCustomer?.toFixed(2) || "0.00"}`
-                                  : sale.sellPrice != null ? fmtExact(sale.sellPrice) : "0.00"}
+                                  : sale.sellPrice != null ? fmtTrunc(sale.sellPrice) : "0.00"}
                               </div>
                             </TableCell>
                             <TableCell>

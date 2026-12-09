@@ -42,7 +42,8 @@ import EditPaymentDialog from "./EditPaymentDialog";
 import { appToast } from "../../shadcn/components/ui/appToast";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import VendorNetFields from "./VendorNetFields";
-import { fmtExact } from "./posFee";
+import AmountInput from "./AmountInput";
+import { fmtTrunc } from "./posFee";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
 import TotalVatField from "./TotalVatField";
 import { applyVendorParts, isVendorPart, withVendorParts, vendorChargesPayload } from "./vendorCharges";
@@ -908,7 +909,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
         {uiSales.map((item, index) => {
           const kind = kindOf(item);
           const days = nightsBetween(item.checkInDate, item.checkOutDate);
-          const profit = fmtExact(
+          const profit = fmtTrunc(
             (Number(item.sellPrice) || 0) - (Number(item.netPrice) || 0),
           );
           const hasCoverage = item.checkInDate && item.checkOutDate;
@@ -1214,8 +1215,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
                       <FieldLabel required>
                         Sell <SaudiRiyal size={13} />
                       </FieldLabel>
-                      <Input
-                        type="tel"
+                      <AmountInput
                         value={item.sellPrice}
                         onChange={(e) =>
                           updateSale(item.id, "sellPrice", e.target.value)
@@ -1230,15 +1230,12 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
                         Paid <SaudiRiyal size={13} />
                         {Number(item.sellPrice) > 0 && (
                           <span className="ml-1 text-rose-500">
-                            {(item.sellPrice - (item.paidAmount || 0)).toFixed(
-                              2,
-                            )}{" "}
+                            {fmtTrunc(item.sellPrice - (item.paidAmount || 0))}{" "}
                             due
                           </span>
                         )}
                       </FieldLabel>
-                      <Input
-                        type="tel"
+                      <AmountInput
                         value={item.paidAmount}
                         readOnly
                         placeholder="0.00"
@@ -1318,7 +1315,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Net Total",
-                value: fmtExact(totals.net),
+                value: fmtTrunc(totals.net),
                 color: "blue",
               },
               {
@@ -1328,7 +1325,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Sell Total",
-                value: fmtExact(totals.sell),
+                value: fmtTrunc(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -1347,7 +1344,7 @@ export default function InsuranceBookingForm({ invoiceId = null }) {
               },
               {
                 label: "Total Profit",
-                value: fmtExact(totals.profit),
+                value: fmtTrunc(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (

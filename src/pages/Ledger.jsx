@@ -61,6 +61,7 @@ import {
 	ArrowDown,
 	ArrowUp,
 } from "lucide-react";
+import { fmtTrunc } from "../components/posFee";
 import { Checkbox } from "../../shadcn/components/ui/checkbox";
 import { format } from "date-fns";
 import {
@@ -95,12 +96,7 @@ async function apiRequest(path) {
 // Plain-text amount formatter — no currency symbol baked in, since the
 // Riyal symbol is an icon (SVG), not a text character. Use this only where
 // a raw number string is needed (e.g. inside a template literal/CSV export).
-const moneyText = (n) =>
-	new Intl.NumberFormat("en-US", {
-		style: "decimal",
-		minimumFractionDigits: 2,
-		maximumFractionDigits: 4, // payment amounts are shown exactly (386.8605), not rounded to 2 decimals
-	}).format(Number(n || 0));
+const moneyText = (n) => fmtTrunc(n, true); // 2 fixed decimals, cut (not rounded)
 
 // JSX component — renders the Riyal icon + formatted amount together.
 // Use this everywhere an amount is rendered directly in JSX.

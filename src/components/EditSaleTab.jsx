@@ -39,7 +39,8 @@ import { useAuth } from "../context/AuthContext";
 import { computePaymentBreakdown } from "./paymentBreakdown";
 import BranchPicker from "./BranchPicker";
 import AgentPicker from "./AgentPicker";
-import { fmtExact } from "./posFee";
+import AmountInput from "./AmountInput";
+import { fmtTrunc } from "./posFee";
 import { useIsAdmin } from "../utils/useIsAdmin";
 import VendorNetFields from "./VendorNetFields";
 import { usePosBranchScope, scopePosOptions, posIdsInUse } from "../utils/posBranch";
@@ -69,7 +70,7 @@ const calcVAT = (profit) => {
   const p = Number(profit) || 0;
   return p > 0 ? (p * 0.15).toFixed(2) : "0.00";
 };
-const calcProfit = (net, sell) => fmtExact(Number(sell || 0) - Number(net || 0));
+const calcProfit = (net, sell) => fmtTrunc(Number(sell || 0) - Number(net || 0));
 
 const isOriginKSA = (destinations = []) =>
   destinations[0]?.airport?.country === "SA";
@@ -894,8 +895,7 @@ export default function EditSalesTab({ saleId }) {
                     <Label className="text-xs font-medium text-slate-600">
                       Sell <SaudiRiyal size={15} />
                     </Label>
-                    <Input
-                      type="tel"
+                    <AmountInput
                       value={item.sellPrice || ""}
                       onChange={(e) =>
                         updateSale(item.id, "sellPrice", e.target.value)
@@ -908,8 +908,7 @@ export default function EditSalesTab({ saleId }) {
                     <Label className="text-xs font-medium text-slate-600">
                       Paid <SaudiRiyal size={15} />
                     </Label>
-                    <Input
-                      type="tel"
+                    <AmountInput
                       readOnly
                       value={item.paidAmount || ""}
                       onChange={(e) =>
@@ -978,7 +977,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Net Total",
-                value: fmtExact(totals.net),
+                value: fmtTrunc(totals.net),
                 color: "blue",
               },
               {
@@ -988,7 +987,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Sell Total",
-                value: fmtExact(totals.sell),
+                value: fmtTrunc(totals.sell),
                 color: "purple",
               },
               ...(uiSales.some((s) => s.routeType === "DOMESTIC")
@@ -1007,7 +1006,7 @@ export default function EditSalesTab({ saleId }) {
               },
               {
                 label: "Total Profit",
-                value: fmtExact(totals.profit),
+                value: fmtTrunc(totals.profit),
                 color: "green",
               },
             ].map(({ label, value, color, noSAR }) => (
