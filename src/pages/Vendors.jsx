@@ -354,6 +354,50 @@ const VendorsPage = () => {
     }
   };
 
+  /* ======================= DELETE OPENING BALANCE ======================= */
+  // Takes the opening balance back out of the ledger, the vendor record and the current balance (one request).
+  const handleDeleteOpening = () => {
+    const v = currentVendor;
+    if (!v || !canEdit) return; // ✅ RBAC guard
+    const opening = Number(v.openingBalance || 0);
+    if (!(opening > 0)) return;
+    Modal.confirm({
+      title: "Delete the opening balance?",
+      okText: "Delete opening balance",
+      okType: "danger",
+      cancelText: "Cancel",
+      centered: true,
+      content: (
+        <div className="space-y-1.5 text-sm">
+          <p>
+            Remove the opening balance of <b>{fmt(opening)}</b> for <b>{v.name}</b>:
+          </p>
+          <ul className="list-disc pl-5 text-slate-600">
+            <li>the OPENING_BALANCE ledger entry is deleted</li>
+            <li>the vendor&apos;s opening balance becomes 0</li>
+            <li>
+              {fmt(opening)} is deducted from the current balance ({fmt(v.currentBalance)} → <b>{fmt(Number(v.currentBalance) - opening)}</b>)
+            </li>
+          </ul>
+          <p className="text-slate-500">The vendor&apos;s other transactions are not touched.</p>
+        </div>
+      ),
+      onOk: async () => {
+        try {
+          const res = await apiRequest(`/api/vendors/${v.id}/opening-balance`, { method: "DELETE" });
+          const d = res.data || {};
+          appToast.success(`Opening balance of ${fmt(d.openingRemoved ?? opening)} removed`);
+          setCurrentVendor((prev) => (prev ? { ...prev, openingBalance: 0, currentBalance: d.balanceAfter ?? prev.currentBalance } : prev));
+          form.setFieldsValue({ openingBalance: 0 });
+          refreshVendors();
+        } catch (e) {
+          appToast.error(e.message || "Failed to remove the opening balance");
+          throw e; // keeps the confirmation open
+        }
+      },
+    });
+  };
+
   const handleStatusToggle = async (id, checked) => {
     if (!canEdit) return; // ✅ RBAC guard — status toggle is an edit action
 
@@ -869,6 +913,26 @@ const VendorsPage = () => {
               </Select>
             </Form.Item>
           </div>
+
+          {/* ✅ RBAC + only when editing a vendor that has an opening balance */}
+          {isEditModal && canEdit && Number(currentVendor?.openingBalance) > 0 && (
+            <div
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3"
+              data-testid="opening-balance-box"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-rose-800">
+                  Opening balance: <span data-testid="opening-amount">{fmt(currentVendor.openingBalance)}</span>
+                </p>
+                <p className="text-xs text-rose-700/80">
+                  Delete it to remove it from the ledger, the vendor and the current balance.
+                </p>
+              </div>
+              <Button danger icon={<Trash className="h-4 w-4" />} onClick={handleDeleteOpening} data-testid="delete-opening">
+                Delete opening balance
+              </Button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Form.Item label="Vendor Date" name="vendorDate" required>

@@ -876,6 +876,13 @@ export default function LedgerComponent() {
 	// GET /api/ledger?...&includeSummary=true → { overall, byAccount }
 	const [summary, setSummary] = useState(null);
 	const [balanceDrift, setBalanceDrift] = useState([]);
+	// Balance check across ALL accounts: stored balance vs ledger (independent of the filters below)
+	const [balanceCheck, setBalanceCheck] = useState({ loaded: false, accounts: [] });
+	// useEffect(() => {
+	// 	apiRequest("/api/ledger/reconcile")
+	// 		.then((r) => setBalanceCheck({ loaded: true, accounts: r.data || [] }))
+	// 		.catch(() => setBalanceCheck({ loaded: true, accounts: [] }));
+	// }, []);
 
 	/* ---------- Master data ---------- */
 	useEffect(() => {
@@ -1053,6 +1060,27 @@ export default function LedgerComponent() {
 					</Button>
 				</div>
 			</div>
+
+			{/* ── Balance check: an account whose stored balance no longer matches its ledger ── */}
+			{/* {balanceCheck.accounts.length > 0 && (
+				<div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" data-testid="balance-check">
+					<p className="font-semibold">
+						Balance check: {balanceCheck.accounts.length} account{balanceCheck.accounts.length === 1 ? "" : "s"} out of step
+					</p>
+					<p className="mt-0.5 text-xs text-rose-700">
+						The balance stored on these accounts differs from what their ledger entries add up to. The ledger and the invoices are
+						the reference — the stored balance needs correcting.
+					</p>
+					<ul className="mt-1.5 space-y-0.5 text-xs">
+						{balanceCheck.accounts.map((a) => (
+							<li key={a.id}>
+								<span className="font-semibold">{a.name}</span> ({a.type.toLowerCase()}): stored {moneyText(a.stored)} · ledger {moneyText(a.ledger)} ·{" "}
+								<span className="font-semibold">difference {a.drift > 0 ? "+" : ""}{moneyText(a.drift)}</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			)} */}
 
 			{/* ── Summary Cards (totals across ALL filtered pages) ── */}
 			<div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
