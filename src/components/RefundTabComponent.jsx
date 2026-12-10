@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shadcn/components
 import { format } from "date-fns";
 import { appToast } from "../../shadcn/components/ui/appToast";
 import SaleSearch from "./refund/SaleSearch";
-import { CalcCard, Facts, MoneyInput, Panel, PayoutPicker } from "./refund/RefundParts";
+import { CalcCard, Facts, MoneyInput, Panel, PayoutModePicker, PayoutPicker } from "./refund/RefundParts";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
@@ -57,6 +57,9 @@ export default function RefundTabComponent() {
   const [refundType, setRefundType] = useState("CASH");
   const [bankId, setBankId] = useState("");
   const [banks, setBanks] = useState([]);
+  // Instant Refund (default: the customer is paid now) or Pay Later (status DUE, paid out later)
+  const [payoutMode, setPayoutMode] = useState("INSTANT");
+  const payLater = payoutMode === "PAY_LATER";
 
   const isTabbyTamara = selectedSale?.customerType === "TABBY_OR_TAMARA";
   const hasCreditCustomer =
@@ -163,7 +166,7 @@ export default function RefundTabComponent() {
       return;
     }
 
-    if (refundType === "BANK_TRANSFER" && !bankId) {
+    if (!payLater && refundType === "BANK_TRANSFER" && !bankId) {
       appToast.warning("Please select which bank account this refund is paid from.");
       setError("Please select which bank account this refund is paid from.");
       return;
@@ -180,8 +183,9 @@ export default function RefundTabComponent() {
       originalSaleAmount: Number(refundForm.sellPrice) || 0,
       vendorRefundAmount: Number(refundVendor) || 0,
       refundableAmount: Number(refundPax) || 0,
-      refundType,
-      bankId: refundType === "BANK_TRANSFER" ? bankId : null,
+      payoutMode,
+      // Pay Later: the method / bank are chosen when the customer is paid (Customer Payout)
+      ...(payLater ? {} : { refundType, bankId: refundType === "BANK_TRANSFER" ? bankId : null }),
     };
 
     try {
@@ -205,7 +209,7 @@ export default function RefundTabComponent() {
         }),
         {
           loading: "Processing refund...",
-          success: "Refund processed successfully!",
+          success: payLater ? "Refund processed — the customer payout is DUE." : "Refund processed successfully!",
           error: (err) => err.message || "Failed to process refund.",
         },
       );
@@ -227,6 +231,7 @@ export default function RefundTabComponent() {
     setTried(false);
     setRefundDate(new Date());
     setSelectedSale(null);
+    setPayoutMode("INSTANT");
     setRefundType("CASH");
     setBankId("");
   };
@@ -317,19 +322,27 @@ export default function RefundTabComponent() {
                 <MoneyInput label="Service charges" hint="Kept by us" value={refundForm.serviceCharges} onChange={(v) => updateField("serviceCharges", v)} />
               </div>
 
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <Label className="mb-1.5 block text-xs font-medium text-slate-600">Refund payout method</Label>
-                <PayoutPicker
-                  refundType={refundType}
-                  onType={setRefundType}
-                  bankId={bankId}
-                  onBank={setBankId}
-                  banks={banks}
-                  hasCreditCustomer={hasCreditCustomer}
-                  isTabbyTamara={isTabbyTamara}
-                  customerName={selectedSale?.customerName}
-                  bankInvalid={tried}
-                />
+              <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                <div>
+                  <Label className="mb-1.5 block text-xs font-medium text-slate-600">Customer payout</Label>
+                  <PayoutModePicker mode={payoutMode} onMode={setPayoutMode} />
+                </div>
+                {!payLater && (
+                  <div>
+                    <Label className="mb-1.5 block text-xs font-medium text-slate-600">Refund payout method</Label>
+                    <PayoutPicker
+                      refundType={refundType}
+                      onType={setRefundType}
+                      bankId={bankId}
+                      onBank={setBankId}
+                      banks={banks}
+                      hasCreditCustomer={hasCreditCustomer}
+                      isTabbyTamara={isTabbyTamara}
+                      customerName={selectedSale?.customerName}
+                      bankInvalid={tried}
+                    />
+                  </div>
+                )}
               </div>
             </Panel>
 
@@ -366,6 +379,7 @@ export default function RefundTabComponent() {
               service={refundForm.serviceCharges}
               payout={refundPax}
               refundType={refundType}
+              due={payLater}
             />
             <div className="flex flex-col gap-2">
               <Button onClick={handleSubmit} disabled={loading || !refundForm.saleId} className="h-10 gap-2 rounded-lg bg-rose-600 text-base font-semibold text-white shadow-md shadow-rose-900/20 hover:bg-rose-700">

@@ -9,6 +9,7 @@ import {
   Trash2,
   SaudiRiyal,
   MoreVertical,
+  HandCoins,
   Filter,
   Undo2,
   Receipt,
@@ -65,6 +66,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../shadcn/components/ui/dropdown-menu";
 import { useAuth } from "../../context/AuthContext"; // ✅ ADD THIS — adjust relative path if needed
+import CustomerPayoutDialog from "../refund/CustomerPayoutDialog";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
@@ -82,8 +84,17 @@ const statusVariant = (status) => {
   }
 };
 
+// DUE = a Pay Later refund whose customer payout has not been made yet
+const DUE_CLASS = "border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-100";
+const StatusBadge = ({ status }) => (
+  <Badge variant={String(status).toUpperCase() === "DUE" ? "outline" : statusVariant(status)} className={String(status).toUpperCase() === "DUE" ? DUE_CLASS : ""}>
+    {status}
+  </Badge>
+);
+
 /* ========================= PAYOUT METHOD BADGE ========================= */
 const payoutLabel = (refund) => {
+  if (String(refund.status).toUpperCase() === "DUE") return "Due — not paid yet";
   switch (refund.refundType) {
     case "CASH":
       return "Cash";
@@ -97,6 +108,7 @@ const payoutLabel = (refund) => {
 };
 
 const payoutBadgeClass = (refund) => {
+  if (String(refund.status).toUpperCase() === "DUE") return "bg-amber-50 text-amber-700 border-amber-300";
   if (refund.refundType === "CASH") return "bg-emerald-50 text-emerald-700 border-emerald-200";
   if (refund.refundType === "BANK_TRANSFER") return "bg-blue-50 text-blue-700 border-blue-200";
   return "bg-violet-50 text-violet-700 border-violet-200";
@@ -185,9 +197,7 @@ function ViewRefundDialog({ refund, onClose }) {
     },
     {
       label: "Status",
-      value: (
-        <Badge variant={statusVariant(refund.status)}>{refund.status}</Badge>
-      ),
+      value: <StatusBadge status={refund.status} />,
     },
     { label: "Customer", value: refund.customer || "-" },
     {
@@ -197,6 +207,15 @@ function ViewRefundDialog({ refund, onClose }) {
           {payoutLabel(refund)}
         </Badge>
       ),
+    },
+    {
+      label: "Customer Payout Date",
+      value:
+        String(refund.status).toUpperCase() === "DUE"
+          ? "Not paid yet"
+          : (refund.payoutDate || refund.date)
+            ? format(new Date(refund.payoutDate || refund.date), "MMM dd, yyyy")
+            : "-",
     },
     { label: "Vendor", value: refund.vendor || "-" },
     { label: "Agent", value: refund.agent || "-" },
@@ -246,9 +265,7 @@ function ViewRefundDialog({ refund, onClose }) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             Refund Details
-            <Badge variant={statusVariant(refund.status)}>
-              {refund.status}
-            </Badge>
+            <StatusBadge status={refund.status} />
           </DialogTitle>
           <DialogDescription>
             Full breakdown of the refund transaction
@@ -313,15 +330,18 @@ export default function RefundsTab({
   pageSize = 10,
   onPageChange,
   onPageSizeChange,
+  onRefundPaid,
 }) {
   // ✅ RBAC — permission flags
   const { hasPermission } = useAuth();
   const canEditRefund = hasPermission("REFUND_EDIT");
   const canDeleteRefund = hasPermission("REFUND_DELETE");
-  const hasAnyRowAction = canEditRefund || canDeleteRefund;
+  const canPayoutRefund = hasPermission("REFUND_PAYOUT");
+  const hasAnyRowAction = canEditRefund || canDeleteRefund || canPayoutRefund;
 
   const navigate = useNavigate();
   const [viewRefund, setViewRefund] = useState(null);
+  const [payoutTarget, setPayoutTarget] = useState(null); // a DUE refund being paid out to the customer
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -499,9 +519,7 @@ export default function RefundsTab({
                       <TableCell>{refund.vendor}</TableCell>
                       <TableCell>{refund.agent}</TableCell>
                       <TableCell>
-                        <Badge variant={statusVariant(refund.status)}>
-                          {refund.status}
-                        </Badge>
+                        <StatusBadge status={refund.status} />
                       </TableCell>
                       <TableCell className="text-right">
                         <span className="flex items-center justify-end gap-0.5">
@@ -574,6 +592,18 @@ export default function RefundsTab({
                               <Eye className="h-4 w-4 text-blue-500" /> View
                               Details
                             </DropdownMenuItem>
+                            {/* ✅ RBAC — paying a DUE (pay later) refund to the customer needs REFUND_PAYOUT */}
+                            {canPayoutRefund && String(refund.status).toUpperCase() === "DUE" && (
+                              <DropdownMenuItem
+                                variant="ghost"
+                                size="sm"
+                                title="Customer Payout"
+                                onClick={() => setPayoutTarget(refund)}
+                                data-testid="customer-payout-item"
+                              >
+                                <HandCoins className="h-4 w-4 text-rose-500" /> Customer Payout
+                              </DropdownMenuItem>
+                            )}
                             {/* ✅ RBAC — Edit needs REFUND_EDIT */}
                             {canEditRefund && (
                               <DropdownMenuItem
@@ -620,6 +650,17 @@ export default function RefundsTab({
           )}
         </CardContent>
       </Card>
+
+      {canPayoutRefund && (
+        <CustomerPayoutDialog
+          refund={payoutTarget}
+          open={!!payoutTarget}
+          onOpenChange={(v) => {
+            if (!v) setPayoutTarget(null);
+          }}
+          onPaid={(updated, extra) => onRefundPaid?.(payoutTarget?.id, updated, extra)}
+        />
+      )}
 
       {/* View Dialog */}
       <ViewRefundDialog

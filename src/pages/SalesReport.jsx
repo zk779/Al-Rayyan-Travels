@@ -294,6 +294,23 @@ export default function SalesReport() {
     return salesData.slice(start, start + salesPageSize);
   }, [salesData, salesPage, salesPageSize]);
 
+  // A DUE (pay later) refund was paid out to the customer: show it COMPLETED with its method and transfer date
+  const handleRefundPaid = useCallback((refundId, updated, extra = {}) => {
+    setRefundData((prev) =>
+      prev.map((r) =>
+        r.id === refundId
+          ? {
+              ...r,
+              status: updated?.status || "COMPLETED",
+              refundType: updated?.refundType || r.refundType,
+              bankName: extra.bankName ?? r.bankName,
+              payoutDate: updated?.payoutDate ? new Date(updated.payoutDate) : r.payoutDate,
+            }
+          : r,
+      ),
+    );
+  }, []);
+
   /* ── Fetch refunds — filtered server-side ── */
   const fetchRefunds = useCallback(async () => {
     setRefundLoading(true);
@@ -328,6 +345,10 @@ export default function SalesReport() {
         vendor: refund.sale?.vendor?.vendorName || "-",
         customer: refund.sale?.customer?.customerName || "-",
         customerType: refund.sale?.customer?.customerType || null,
+        customerId: refund.sale?.customer?.id || null,
+        salePaymentType: refund.sale?.paymentType || null,
+        saleBankId: refund.sale?.bankId || null,
+        payoutDate: refund.payoutDate ? new Date(refund.payoutDate) : null,
         invoiceNumber: refund.sale?.invoice?.invoiceNo || "-",
         netPrice: Number(refund.sale?.netPrice || 0),
         sellPrice: Number(refund.sale?.sellPrice || 0),
@@ -804,6 +825,7 @@ export default function SalesReport() {
 
           <TabsContent value="refunds">
             <RefundsTab
+              onRefundPaid={handleRefundPaid}
               refundData={refundData}
               loading={refundLoading}
               hasSearched={hasSearched}
@@ -835,6 +857,7 @@ export default function SalesReport() {
         />
       ) : (
         <RefundsTab
+          onRefundPaid={handleRefundPaid}
           refundData={refundData}
           loading={refundLoading}
           hasSearched={hasSearched}

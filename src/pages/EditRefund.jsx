@@ -5,7 +5,7 @@ import { Button } from "../../shadcn/components/ui/button";
 import { Input } from "../../shadcn/components/ui/input";
 import { Label } from "../../shadcn/components/ui/label";
 import { Textarea } from "../../shadcn/components/ui/textarea";
-import { Loader2, Save, X, Calendar as CalendarIcon, Lock, ArrowLeft, Receipt, NotebookPen, Wallet, RotateCcw } from "lucide-react";
+import { Loader2, Save, X, Calendar as CalendarIcon, Lock, ArrowLeft, Receipt, NotebookPen, Wallet, RotateCcw, Clock } from "lucide-react";
 import { Calendar } from "../../shadcn/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shadcn/components/ui/popover";
 import { format } from "date-fns";
@@ -18,6 +18,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL; // Ensure this matches your 
 const nice = (v) => String(v || "").toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const STATUS_TONE = {
   COMPLETED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  DUE: "bg-amber-50 text-amber-800 ring-amber-300",
   APPROVED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   PENDING: "bg-amber-50 text-amber-700 ring-amber-200",
   REJECTED: "bg-rose-50 text-rose-700 ring-rose-200",
@@ -34,6 +35,9 @@ export default function EditRefundTab() {
   const [error, setError] = useState("");
   const [tried, setTried] = useState(false);
   const [refundDate, setRefundDate] = useState(new Date());
+  // Transfer date of the customer payout: dates the customer payout ledger entry only (not the refund / vendor entry)
+  const [payoutDate, setPayoutDate] = useState(new Date());
+  const [initialPayoutDay, setInitialPayoutDay] = useState(null);
   const [meta, setMeta] = useState(null); // read-only facts about the refund / sale
 
   // Form State
@@ -60,6 +64,7 @@ export default function EditRefundTab() {
   const [banks, setBanks] = useState([]);
   const [saleContext, setSaleContext] = useState(null); // { paymentType, customerId, customerType, bankId }
 
+  const isDue = meta?.status === "DUE"; // Pay Later, customer not paid yet
   const isTabbyTamara = saleContext?.customerType === "TABBY_OR_TAMARA";
   const hasCreditCustomer =
     !!saleContext?.customerId &&
@@ -127,6 +132,12 @@ export default function EditRefundTab() {
         if (data.refundDate) {
           setRefundDate(new Date(data.refundDate));
         }
+        // a refund paid later has its own transfer date; an instant one is paid on the refund date
+        const transfer = data.payoutDate || data.refundDate;
+        if (transfer) {
+          setPayoutDate(new Date(transfer));
+          setInitialPayoutDay(format(new Date(transfer), "yyyy-MM-dd"));
+        }
 
         setRefundType(data.refundType || "CUSTOMER_LEDGER");
         setBankId(data.bankId || sale.bankId || "");
@@ -187,7 +198,7 @@ export default function EditRefundTab() {
       return;
     }
 
-    if (refundType === "BANK_TRANSFER" && !bankId) {
+    if (!isDue && refundType === "BANK_TRANSFER" && !bankId) {
       setError("Please select which bank account this refund is paid from.");
       return;
     }
@@ -198,8 +209,10 @@ export default function EditRefundTab() {
       serviceCharges: service,
       refundReason: refundForm.refundReason || null,
       remarks: refundForm.remarks || null,
-      refundType,
-      bankId: refundType === "BANK_TRANSFER" ? bankId : null,
+      // a DUE (pay later) refund has no payout method yet: it is chosen at Customer Payout
+      ...(isDue ? {} : { refundType, bankId: refundType === "BANK_TRANSFER" ? bankId : null }),
+      // only when the transfer date was changed; it moves just the customer payout ledger entry
+      ...(!isDue && format(payoutDate, "yyyy-MM-dd") !== initialPayoutDay ? { payoutDate: payoutDate.toISOString() } : {}),
     };
 
     try {
@@ -351,6 +364,15 @@ export default function EditRefundTab() {
             {/* Refund Payout Method — who/what actually receives the money.
                 Switching this reverses the old ledger entry/balance and
                 applies a fresh one on the newly selected account. */}
+            {isDue ? (
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800" data-testid="due-note">
+                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  This refund is <strong>DUE</strong>: the customer has not been paid yet, so there is no payout method to change here. Use{" "}
+                  <strong>Customer Payout</strong> on the refund (Sales Report → Refunds) to pay the customer.
+                </span>
+              </div>
+            ) : (
             <div className="mt-3 border-t border-slate-100 pt-3">
               <Label className="mb-1.5 block text-xs font-medium text-slate-600">Refund payout method</Label>
               <PayoutPicker
@@ -365,7 +387,42 @@ export default function EditRefundTab() {
                 bankInvalid={tried}
               />
               <p className="mt-2 text-[11px] text-slate-400">Changing the payout method moves the money: the old entry is reversed and a new one is posted on the account you choose.</p>
+
+              {/* Transfer date: dates the customer payout ledger entry only */}
+              <div className="mt-3 space-y-1">
+                <Label className="text-xs font-medium text-slate-600">Transfer date</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Transfer date"
+                      data-testid="transfer-date"
+                      className="flex h-9 w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm shadow-sm transition-colors hover:bg-slate-50 sm:w-56"
+                    >
+                      <CalendarIcon className="h-4 w-4 text-slate-400" />
+                      <span className="font-medium">{format(payoutDate, "dd MMM yyyy")}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={payoutDate}
+                      onSelect={(d) => {
+                        if (!d) return;
+                        // keep the picked day, stamped with the current time (a bare local midnight shifts the day in UTC)
+                        const now = new Date();
+                        const merged = new Date(d);
+                        merged.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+                        setPayoutDate(merged);
+                      }}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+                <p className="text-[11px] text-slate-400">Only the customer payout ledger entry is dated with it — not the refund date or the vendor entry.</p>
+              </div>
             </div>
+            )}
           </Panel>
 
           <Panel icon={NotebookPen} title="Reason & notes" titleAr="السبب والملاحظات">
@@ -401,6 +458,7 @@ export default function EditRefundTab() {
             service={refundForm.serviceCharges}
             payout={refundPax}
             refundType={refundType}
+            due={isDue}
           />
           <Button onClick={handleSubmit} disabled={loading} className="h-10 w-full gap-2 rounded-lg bg-rose-600 text-base font-semibold text-white shadow-md shadow-rose-900/20 hover:bg-rose-700">
             {loading ? (

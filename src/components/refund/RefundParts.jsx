@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Banknote, BookUser, Check, Landmark, SaudiRiyal } from "lucide-react";
+import { AlertTriangle, Banknote, BookUser, Check, Clock, Landmark, SaudiRiyal, Zap } from "lucide-react";
 import { Label } from "../../../shadcn/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../../shadcn/components/ui/select";
 import { PAYOUT_LABEL, fmt } from "./refundUtils";
@@ -99,6 +99,30 @@ const Choice = ({ on, disabled, onClick, icon: Icon, title, sub, testId }) => (
 );
 
 /**
+ * Instant Refund (the customer is paid now: the usual payout method below) or Pay Later (the refund is processed
+ * now but the customer is paid later: status DUE, no customer payout entry yet). Instant is the default.
+ */
+export function PayoutModePicker({ mode, onMode }) {
+  return (
+    <div className="space-y-2">
+      <div role="radiogroup" aria-label="Refund payout timing" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Choice on={mode === "INSTANT"} onClick={() => onMode("INSTANT")} icon={Zap} title="Instant Refund" sub="The customer is paid now" testId="mode-instant" />
+        <Choice on={mode === "PAY_LATER"} onClick={() => onMode("PAY_LATER")} icon={Clock} title="Pay Later" sub="Process the refund now, pay the customer later" testId="mode-later" />
+      </div>
+      {mode === "PAY_LATER" && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800" data-testid="later-note">
+          <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            The refund is processed now (vendor side and the reversing sale) with status <strong>DUE</strong>. Nothing is posted on the
+            customer side until you use <strong>Customer Payout</strong> on the refund, where you choose the method and the transfer date.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Who / what receives the refund: the customer's ledger, cash, or a bank transfer (+ which bank).
  * Pure display — what is chosen is exactly what the parent sends.
  */
@@ -145,7 +169,7 @@ export function PayoutPicker({ refundType, onType, bankId, onBank, banks, hasCre
 }
 
 /** The live calculation. The numbers are passed in already worked out by the page. */
-export function CalcCard({ net, fee, vendorAmount, service, payout, refundType }) {
+export function CalcCard({ net, fee, vendorAmount, service, payout, refundType, due = false }) {
   return (
     <div className="overflow-hidden rounded-xl bg-gradient-to-br from-rose-700 via-rose-900 to-rose-950 p-4 text-white shadow-md" data-testid="calc">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-100/80">Refund calculation</p>
@@ -174,7 +198,7 @@ export function CalcCard({ net, fee, vendorAmount, service, payout, refundType }
         </div>
       </div>
       <div className="mt-3 border-t border-white/15 pt-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-100/80">{PAYOUT_LABEL[refundType] || PAYOUT_LABEL.CASH}</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-100/80">{due ? "Due to the customer (pay later)" : PAYOUT_LABEL[refundType] || PAYOUT_LABEL.CASH}</p>
         <p className="mt-0.5 flex items-center gap-1.5 text-2xl font-bold tabular-nums" data-testid="calc-payout">
           <SaudiRiyal size={20} className="opacity-60" />
           {fmt(payout)}
