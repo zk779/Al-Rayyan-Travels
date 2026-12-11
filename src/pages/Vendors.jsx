@@ -130,6 +130,8 @@ const VendorsPage = () => {
   const canEdit = hasPermission("VENDOR_EDIT");
   const canDelete = hasPermission("VENDOR_DELETE");
   const hasAnyRowAction = canEdit || canDelete;
+  // Hook-based modal: the static Modal.confirm() renders nothing on React 19 (antd v5), so use the hook + contextHolder
+  const [confirmModal, confirmHolder] = Modal.useModal();
 
   const [vendors, setVendors] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -361,7 +363,7 @@ const VendorsPage = () => {
     if (!v || !canEdit) return; // ✅ RBAC guard
     const opening = Number(v.openingBalance || 0);
     if (!(opening > 0)) return;
-    Modal.confirm({
+    confirmModal.confirm({
       title: "Delete the opening balance?",
       okText: "Delete opening balance",
       okType: "danger",
@@ -609,6 +611,7 @@ const VendorsPage = () => {
 
   return (
     <div className="min-h-screen space-y-5 p-4 sm:p-6">
+      {confirmHolder}
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-cyan-700 p-5 text-white shadow-lg sm:p-6">
         <div className="pointer-events-none absolute -right-10 -top-14 h-52 w-52 rounded-full bg-white/10 blur-2xl" />
