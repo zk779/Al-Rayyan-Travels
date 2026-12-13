@@ -4,10 +4,17 @@ import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import ZATCAQRCode from "../components/ZATCAQRGenerator";
 import InvoiceActionBar from "../components/InvoiceActionBar";
+import InvoiceCustomizer from "../components/InvoiceCustomizer";
 import { hotelStayText, hotelDescription } from "../utils/hotelText";
 import { insuranceCoverageText, insuranceDescription } from "../utils/insuranceText";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
+
+// "NA", "n/a", "-" … are not phone numbers
+const cleanPhone = (p) => {
+  const t = String(p ?? "").trim();
+  return !t || /^(na|n\/a|nil|null|none|-+)$/i.test(t) ? "" : t;
+};
 
 const InvoicePrint = () => {
   const saleId = useParams();
@@ -117,6 +124,29 @@ const InvoicePrint = () => {
       fetchInvoiceData();
     }
   }, [saleId.saleId, token]);
+
+  /* ── invoice customization (sidebar) — print-only choices, nothing is saved ── */
+  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 1380);
+  const [usePaxName, setUsePaxName] = useState(false); // default: the customer's name
+  const [hideVendor, setHideVendor] = useState(false);
+  const [hideQr, setHideQr] = useState(false);
+  const [showPhone, setShowPhone] = useState(false);
+  const [phone, setPhone] = useState("");
+  const savedPhone = cleanPhone(invoiceData?.customer?.phone);
+  // start from the customer's number when there is one
+  useEffect(() => {
+    setPhone(savedPhone);
+    setShowPhone(!!savedPhone);
+  }, [savedPhone]);
+  const phoneToPrint = showPhone ? cleanPhone(phone) : "";
+  const customizedChanged = usePaxName || hideVendor || hideQr || showPhone !== !!savedPhone || phone !== savedPhone;
+  const resetCustomization = () => {
+    setUsePaxName(false);
+    setHideVendor(false);
+    setHideQr(false);
+    setPhone(savedPhone);
+    setShowPhone(!!savedPhone);
+  };
 
   // Helper function to format destinations
   const formatDestinations = (destinations) => {
@@ -311,6 +341,22 @@ const InvoicePrint = () => {
       <div className="invoice-container min-h-screen bg-linear-to-b from-slate-100 to-slate-200 py-8">
         {/* Back + Print — screen only, never printed */}
         <InvoiceActionBar />
+        <InvoiceCustomizer
+          open={panelOpen}
+          onOpenChange={setPanelOpen}
+          usePaxName={usePaxName}
+          onUsePaxName={setUsePaxName}
+          hideVendor={hideVendor}
+          onHideVendor={setHideVendor}
+          hideQr={hideQr}
+          onHideQr={setHideQr}
+          showPhone={showPhone}
+          onShowPhone={setShowPhone}
+          phone={phone}
+          onPhone={setPhone}
+          onReset={resetCustomization}
+          changed={customizedChanged}
+        />
 
         <div
           className="max-w-[210mm] mx-auto bg-white shadow-xl rounded-2xl overflow-hidden print:shadow-none print:rounded-none"
@@ -329,7 +375,7 @@ const InvoicePrint = () => {
                       <div>{companyData.nameArabic}</div>
                     </div>
                     <div className="text-xs space-y-1 bg-gray-50 p-4 border-1 border-gray-300 rounded">
-                      <div className="space-y-2">
+                      <div className="space-y-1">
                         <div className="flex justify-between gap-4">
                           <span className="text-gray-600">
                             Invoice No. / رقم الفاتورة:
@@ -359,11 +405,11 @@ const InvoicePrint = () => {
                     className="text-lg font-bold text-gray-900 mb-4"
                     dir="rtl"
                   ></h2>
-                  <div className="space-y-2">
+                  <div className="space-y-1">
                     {companyDetailRows.map((row) => (
                       <div
                         key={row.label}
-                        className="grid grid-cols-2 gap-4 text-xs"
+                        className="grid grid-cols-2 gap-2 text-xs"
                       >
                         <div>
                           <div className="text-gray-500 font-bold uppercase tracking-wide text-[12px]">
@@ -425,12 +471,12 @@ const InvoicePrint = () => {
                 {/* Section Header */}
                 <div className="bg-gray-100 border-b-2 border-gray-400">
                   <div className="grid grid-cols-2">
-                    <div className="px-4 py-3 border-r border-gray-300">
+                    <div className="px-4 py-2 border-r border-gray-300">
                       <h3 className="text-sm font-bold mb-0! text-gray-900 uppercase tracking-wide">
                         Customer Information
                       </h3>
                     </div>
-                    <div className="px-4 py-3 text-right" dir="rtl">
+                    <div className="px-4 py-2 text-right" dir="rtl">
                       <h3 className="text-sm font-bold text-gray-900">
                         معلومات العميل
                       </h3>
@@ -441,13 +487,15 @@ const InvoicePrint = () => {
                 {invoiceData.customer ? (
                   <div className="divide-y divide-gray-300">
                     <div className="grid grid-cols-2 hover:bg-gray-50 transition-colors">
-                      <div className="px-4 py-3 flex items-center gap-1">
+                      <div className="px-4 py-2 flex items-center gap-1">
                         <span className="text-xs text-gray-600 block">
                           Customer Name:
                         </span>
                         <span className="text-xs font-bold text-gray-900">
-                          {invoiceData.customer.customerName ||
-                            invoiceData.paxName}
+                          {usePaxName
+                            ? invoiceData.paxName || "N/A"
+                            : invoiceData.customer.customerName ||
+                              invoiceData.paxName}
                         </span>
                       </div>
                       <div
@@ -458,7 +506,9 @@ const InvoicePrint = () => {
                           اسم العميل:
                         </span>
                         <span className="text-xs font-bold text-gray-900">
-                          {invoiceData.customer.customerName || "غير متوفر"}
+                          {usePaxName
+                            ? invoiceData.paxName || "غير متوفر"
+                            : invoiceData.customer.customerName || "غير متوفر"}
                         </span>
                       </div>
                       {invoiceData.customer.customerVatId && (
@@ -485,7 +535,7 @@ const InvoicePrint = () => {
                         </div>
                       )}
                       {invoiceData.customer.address && (
-                        <div className="px-4 py-3 flex item-center gap-1">
+                        <div className="px-4 py-2 flex item-center gap-1">
                           <span className="text-xs text-gray-600 block">
                             Address
                           </span>
@@ -507,46 +557,65 @@ const InvoicePrint = () => {
                           </span>
                         </div>
                       )}
-                      {invoiceData.customer.phone &&
-                        invoiceData.customer.phone !== "NA" && (
-                          <div className="px-4 flex items-center gap-1">
-                            <span className="text-xs text-gray-600 block">
-                              Phone
-                            </span>
-                            <span className="text-xs font-semibold text-gray-900">
-                              {invoiceData.customer.phone}
-                            </span>
-                          </div>
-                        )}
+                      {phoneToPrint && (
+                        <div className="px-4 py-1.5 flex items-center gap-1">
+                          <span className="text-xs text-gray-600 block">
+                            Phone
+                          </span>
+                          <span className="text-xs font-semibold text-gray-900">
+                            {phoneToPrint}
+                          </span>
+                        </div>
+                      )}
 
-                      {invoiceData.customer.phone &&
-                        invoiceData.customer.phone !== "NA" && (
-                          <div
-                            className="px-4 flex items-center gap-1 text-right"
-                            dir="rtl"
+                      {phoneToPrint && (
+                        <div
+                          className="px-4 py-1.5 flex items-center gap-1 text-right"
+                          dir="rtl"
+                        >
+                          <span className="text-xs text-gray-600 block">
+                            رقم الهاتف:
+                          </span>
+                          <span
+                            className="text-xs font-semibold text-gray-900"
+                            dir="ltr"
                           >
-                            <span className="text-xs text-gray-600 block">
-                              رقم الهاتف:
-                            </span>
-                            <span
-                              className="text-xs font-semibold text-gray-900"
-                              dir="ltr"
-                            >
-                              {invoiceData.customer.phone || "غير متوفر"}
-                            </span>
-                          </div>
-                        )}
+                            {phoneToPrint}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
                   /* No customer linked — walk-in sale */
-                  <div className="px-4 py-3 flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-900">
-                      {invoiceData.paxName || "Walkin Customer"}
-                    </span>
-                    <span className="text-xs text-gray-600" dir="rtl">
-                      {invoiceData.paxName || "Walkin Customer"}
-                    </span>
+                  <div className="divide-y divide-gray-300">
+                    <div className="px-4 py-1 flex items-center justify-between">
+                      <span className="text-xs font-bold text-gray-900">
+                        {invoiceData.paxName || "Walkin Customer"}
+                      </span>
+                      <span className="text-xs text-gray-600" dir="rtl">
+                        {invoiceData.paxName || "Walkin Customer"}
+                      </span>
+                    </div>
+                    {phoneToPrint && (
+                      <div className="px-4 py-2 flex items-center justify-between">
+                        <span className="text-xs text-gray-600">
+                          Phone{" "}
+                          <span className="font-semibold text-gray-900">
+                            {phoneToPrint}
+                          </span>
+                        </span>
+                        <span className="text-xs text-gray-600" dir="rtl">
+                          رقم الهاتف:{" "}
+                          <span
+                            className="font-semibold text-gray-900"
+                            dir="ltr"
+                          >
+                            {phoneToPrint}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -568,7 +637,7 @@ const InvoicePrint = () => {
                     <col style={{ width: "9%" }} />
                     <col style={{ width: "10%" }} />
                     <col style={{ width: "6%" }} />
-                    <col style={{ width: "9%" }} />
+                    {!hideVendor && <col style={{ width: "9%" }} />}
                     <col style={{ width: "8%" }} />
                     {invoiceData.routeType === "DOMESTIC" && (
                       <col style={{ width: "7%" }} />
@@ -627,15 +696,17 @@ const InvoicePrint = () => {
                           رقم الهاتف
                         </div>
                       </th>
-                      <th className="border-r border-gray-700 px-1.5 py-1 text-left font-semibold">
-                        <div className="leading-tight">Vendor</div>
-                        <div
-                          className="font-normal text-[10px] opacity-90 mt-0.5"
-                          dir="rtl"
-                        >
-                          المورد
-                        </div>
-                      </th>
+                      {!hideVendor && (
+                        <th className="border-r border-gray-700 px-1.5 py-1 text-left font-semibold">
+                          <div className="leading-tight">Vendor</div>
+                          <div
+                            className="font-normal text-[10px] opacity-90 mt-0.5"
+                            dir="rtl"
+                          >
+                            المورد
+                          </div>
+                        </th>
+                      )}
                       <th className="border-r border-gray-700 px-1.5 py-1 text-right font-semibold">
                         <div className="leading-tight">Base Fare</div>
                         <div
@@ -730,9 +801,11 @@ const InvoicePrint = () => {
                         {invoiceData.pnr}
                       </td>
 
-                      <td className="border-r border-gray-300 px-1.5 py-1.5 break-words">
-                        {invoiceData.vendor?.vendorName || "N/A"}
-                      </td>
+                      {!hideVendor && (
+                        <td className="border-r border-gray-300 px-1.5 py-1.5 break-words">
+                          {invoiceData.vendor?.vendorName || "N/A"}
+                        </td>
+                      )}
                       <td className="border-r border-gray-300 px-1.5 py-1.5 text-right font-semibold">
                         {baseFare.toFixed(2)}
                       </td>
@@ -816,11 +889,13 @@ const InvoicePrint = () => {
                 </div>
               </div>
               {/* ZATCA QR Code Section */}
-              <div className="mb-3 flex justify-center">
-                <div className="border-1 border-gray-300 rounded-lg p-2 bg-gray-50">
-                  <ZATCAQRCode invoiceData={zatcaInvoiceData} />
+              {!hideQr && (
+                <div className="mb-3 flex justify-center">
+                  <div className="border-1 border-gray-300 rounded-lg p-2 bg-gray-50">
+                    <ZATCAQRCode invoiceData={zatcaInvoiceData} />
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Terms & Conditions */}
