@@ -3,16 +3,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useUrlSearch } from "../utils/useUrlSearch";
 import { Button } from "../../shadcn/components/ui/button";
-import { Card, CardContent } from "../../shadcn/components/ui/card";
 import { Input } from "../../shadcn/components/ui/input";
 import { Label } from "../../shadcn/components/ui/label";
 import { Textarea } from "../../shadcn/components/ui/textarea";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "../../shadcn/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -31,9 +24,6 @@ import {
   Building2,
   User,
   Receipt,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
   RefreshCw,
   AlertCircle,
   FileText,
@@ -43,10 +33,8 @@ import {
   CreditCard,
   SaudiRiyal,
 } from "lucide-react";
-import PaymentsTable, {
-  MethodBadge,
-  CategoryBadge,
-} from "../components/PaymentsTable";
+import { MethodBadge, CategoryBadge } from "../components/PaymentsTable";
+import PaymentsPanel from "../components/PaymentsPanel";
 
 // TODO: point this at your existing edit-payment component. It's assumed to
 // accept { payment, onClose, onSuccess } — adjust the import path and props
@@ -97,33 +85,6 @@ function partyDisplayName(p) {
   return p?.vendor?.vendorName ?? p?.customer?.customerName ?? "—";
 }
 
-// ─── API helpers ──────────────────────────────────────────────────────────────
-const DEFAULT_PAGINATION = { page: 1, limit: 20, total: 0, pages: 1 };
-const DEFAULT_PAY_SUMMARY = { count: 0, totalAmount: 0 };
-
-// Server-side paginated + searched — { data, pagination, summary }.
-async function fetchPayments({ partyType, page, limit, search }) {
-  const params = new URLSearchParams({ partyType, page: String(page), limit: String(limit) });
-  if (search?.trim()) params.set("search", search.trim());
-  const res = await fetch(`${API_BASE}/api/payments/vendor-customer?${params}`, {
-    headers: authHeaders(),
-  });
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error ?? "Failed to load payments");
-  return json;
-}
-
-// Delays updating the returned value until `value` stops changing for
-// `delay`ms — keeps the search input snappy while pacing server requests.
-function useDebouncedValue(value, delay = 400) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return debounced;
-}
-
 async function fetchPaymentById(id) {
   const res = await fetch(`${API_BASE}/api/payments/vendor-customer/${id}`, {
     headers: authHeaders(),
@@ -140,36 +101,6 @@ async function deletePayment(id) {
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.error ?? "Failed to delete payment");
-}
-
-// ─── Small components ─────────────────────────────────────────────────────────
-function StatCard({ label, value, sub, icon: Icon, trend }) {
-  const iconTone =
-    trend === "up"
-      ? "bg-gradient-to-br from-emerald-400 to-emerald-600"
-      : trend === "down"
-        ? "bg-gradient-to-br from-rose-400 to-rose-600"
-        : "bg-gradient-to-br from-slate-500 to-slate-700";
-  return (
-    <Card className="border border-slate-100 shadow-sm bg-white transition-shadow hover:shadow-md rounded-2xl">
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {label}
-            </p>
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">
-              {value}
-            </p>
-            <p className="text-xs text-slate-400">{sub}</p>
-          </div>
-          <div className={cn("p-2.5 rounded-xl shadow-sm", iconTone)}>
-            <Icon className="h-5 w-5 text-white" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
 }
 
 // ─── Attachment Preview ───────────────────────────────────────────────────────
@@ -729,37 +660,21 @@ export default function PaymentPage() {
   const canEdit = hasPermission("PAYMENT_EDIT");
   const canDelete = hasPermission("PAYMENT_DELETE");
 
-  // Vendor and Customer tabs are fetched, searched and paginated
-  // independently — each is its own server-side query, same pattern as the
-  // Sales Report page's Detailed/Refunds tabs.
-  const [vendorPayments, setVendorPayments] = useState([]);
-  const [vendorPagination, setVendorPagination] = useState(DEFAULT_PAGINATION);
-  const [vendorSummary, setVendorSummary] = useState(DEFAULT_PAY_SUMMARY);
-  const [vendorPage, setVendorPage] = useState(1);
-  const [vendorPageSize, setVendorPageSize] = useState(20);
-  const [vendorLoading, setVendorLoading] = useState(true);
-
-  const [customerPayments, setCustomerPayments] = useState([]);
-  const [customerPagination, setCustomerPagination] = useState(DEFAULT_PAGINATION);
-  const [customerSummary, setCustomerSummary] = useState(DEFAULT_PAY_SUMMARY);
-  const [customerPage, setCustomerPage] = useState(1);
-  const [customerPageSize, setCustomerPageSize] = useState(20);
-  const [customerLoading, setCustomerLoading] = useState(true);
-
-  const [error, setError] = useState(null);
   // arrives from the header search: ?search=PV-…&party=VENDOR|CUSTOMER
   const urlSearch = useUrlSearch();
   const urlParty = new URLSearchParams(window.location.search).get("party") === "CUSTOMER" ? "CUSTOMER" : "VENDOR";
-  const [searchVendor, setSearchVendor] = useState(urlParty === "VENDOR" ? urlSearch : "");
-  const [searchCustomer, setSearchCustomer] = useState(urlParty === "CUSTOMER" ? urlSearch : "");
+  const [tab, setTab] = useState(urlParty);
   useEffect(() => {
-    if (!urlSearch) return;
-    if (urlParty === "CUSTOMER") setSearchCustomer(urlSearch);
-    else setSearchVendor(urlSearch);
+    if (urlSearch) setTab(urlParty);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlSearch]);
-  const debouncedSearchVendor = useDebouncedValue(searchVendor);
-  const debouncedSearchCustomer = useDebouncedValue(searchCustomer);
+
+  // Each tab is a PaymentsPanel with its own filters, paging and summary (both stay mounted so a tab keeps its filters);
+  // the page only keeps the totals for the tab badges and a counter that tells the panels to reload.
+  const [totals, setTotals] = useState({ VENDOR: null, CUSTOMER: null });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const load = useCallback(() => setRefreshKey((k) => k + 1), []);
+
   const [editTarget, setEditTarget] = useState(null); // full payment object | null
   const [drawerPaymentId, setDrawerPaymentId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -770,63 +685,6 @@ export default function PaymentPage() {
   // Add-payment dialog: which partyType tab triggered it ("VENDOR" | "CUSTOMER" | null)
   const [addPartyType, setAddPartyType] = useState(null);
   const addDialogOpen = addPartyType !== null;
-
-  // A search change invalidates the current page — jump back to page 1.
-  useEffect(() => { setVendorPage(1); }, [debouncedSearchVendor, vendorPageSize]);
-  useEffect(() => { setCustomerPage(1); }, [debouncedSearchCustomer, customerPageSize]);
-
-  const loadVendor = useCallback(async () => {
-    setVendorLoading(true);
-    setError(null);
-    try {
-      const json = await fetchPayments({
-        partyType: "VENDOR",
-        page: vendorPage,
-        limit: vendorPageSize,
-        search: debouncedSearchVendor,
-      });
-      setVendorPayments(json.data);
-      setVendorPagination(json.pagination || DEFAULT_PAGINATION);
-      setVendorSummary(json.summary || DEFAULT_PAY_SUMMARY);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setVendorLoading(false);
-    }
-  }, [vendorPage, vendorPageSize, debouncedSearchVendor]);
-
-  const loadCustomer = useCallback(async () => {
-    setCustomerLoading(true);
-    setError(null);
-    try {
-      const json = await fetchPayments({
-        partyType: "CUSTOMER",
-        page: customerPage,
-        limit: customerPageSize,
-        search: debouncedSearchCustomer,
-      });
-      setCustomerPayments(json.data);
-      setCustomerPagination(json.pagination || DEFAULT_PAGINATION);
-      setCustomerSummary(json.summary || DEFAULT_PAY_SUMMARY);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setCustomerLoading(false);
-    }
-  }, [customerPage, customerPageSize, debouncedSearchCustomer]);
-
-  useEffect(() => { loadVendor(); }, [loadVendor]);
-  useEffect(() => { loadCustomer(); }, [loadCustomer]);
-
-  // Refreshes both tabs — used by the header Refresh button and after any
-  // add/edit/delete, since we don't always know which tab the affected
-  // payment belongs to (and refetching both is cheap).
-  const load = useCallback(() => {
-    loadVendor();
-    loadCustomer();
-  }, [loadVendor, loadCustomer]);
-
-  const loading = vendorLoading || customerLoading;
 
   // ── Fix: Radix Dialog/Sheet overlays can leave `pointer-events: none`
   // stuck on <body> when they close. Re-running this after every overlay-
@@ -840,9 +698,6 @@ export default function PaymentPage() {
     }, 300);
     return () => clearTimeout(timer);
   }, [anyOverlayOpen]);
-
-  const totalVendor = vendorSummary.totalAmount;
-  const totalCustomer = customerSummary.totalAmount;
 
   const handleView = (p) => {
     setDrawerPaymentId(p.id);
@@ -872,8 +727,6 @@ export default function PaymentPage() {
     setDeleteLoading(true);
     try {
       await deletePayment(deleteTarget.id);
-      // Refetch rather than optimistically splice — pagination/totals are
-      // server-computed now, so a client-side removal would leave them stale.
       load();
       setDeleteTarget(null);
     } catch (e) {
@@ -900,174 +753,89 @@ export default function PaymentPage() {
         ? "Edit Sale Payment"
         : "Edit Customer Payment";
 
+  const TABS = [
+    { id: "VENDOR", label: "Vendor payments", sub: "Money paid out", icon: Building2, tone: "from-indigo-500 to-blue-600" },
+    { id: "CUSTOMER", label: "Customer payments", sub: "Money received", icon: User, tone: "from-violet-500 to-fuchsia-600" },
+  ];
+
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="w-full mx-auto px-6 py-8 space-y-8">
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-br from-slate-700 to-slate-900 shadow-sm">
-              <SaudiRiyal className="h-5 w-5 text-white" />
+      <div className="mx-auto w-full space-y-6 px-4 py-6 sm:px-6">
+        {/* Hero */}
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 px-6 py-6 text-white shadow-lg">
+          <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl" />
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur">
+                <SaudiRiyal className="h-6 w-6" />
+              </span>
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
+                <p className="mt-0.5 text-sm text-slate-300">Everything paid to vendors and received from customers</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                Payments
-              </h1>
-              <p className="text-sm text-slate-500 mt-0.5">
-                Manage vendor and customer transactions
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            disabled={loading}
-            className="gap-2 text-slate-600"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-        </div>
-
-        {/* Error banner */}
-        {error && (
-          <div className="flex items-center gap-3 p-4 rounded-xl bg-rose-50 border border-rose-100 text-rose-700">
-            <AlertCircle className="h-5 w-5 shrink-0" />
-            <p className="text-sm">{error}</p>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={load}
-              className="ml-auto text-rose-700 hover:text-rose-800 hover:bg-rose-100"
+              className="gap-2 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+              data-testid="refresh"
             >
-              Retry
+              <RefreshCw className="h-4 w-4" />
+              Refresh
             </Button>
           </div>
-        )}
 
-        {/* Stat cards */}
-        <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
-          <StatCard
-            label="Vendor Payments"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <SaudiRiyal size={20} />
-                {totalVendor.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-            }
-            sub={`${vendorSummary.count} transaction${vendorSummary.count !== 1 ? "s" : ""}`}
-            icon={TrendingDown}
-            trend="down"
-          />
-          <StatCard
-            label="Customer Payments"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <SaudiRiyal size={20} />
-                {totalCustomer.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-            }
-            sub={`${customerSummary.count} transaction${customerSummary.count !== 1 ? "s" : ""}`}
-            icon={TrendingUp}
-            trend="up"
-          />
-          <StatCard
-            label="Net Total"
-            value={
-              <span className="inline-flex items-center gap-1">
-                <SaudiRiyal size={20} />
-                {(totalVendor + totalCustomer).toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-            }
-            sub="All transactions combined"
-            icon={DollarSign}
-          />
+          {/* tabs */}
+          <div className="relative mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2" role="tablist">
+            {TABS.map(({ id, label, sub, icon: Icon, tone }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(id)}
+                  data-testid={`tab-${id}`}
+                  className={cn(
+                    "flex items-center gap-3 rounded-2xl px-4 py-3 text-left transition-all",
+                    active ? "bg-white text-slate-900 shadow-md" : "bg-white/5 text-slate-200 ring-1 ring-white/10 hover:bg-white/10",
+                  )}
+                >
+                  <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm", tone)}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold leading-tight">{label}</span>
+                    <span className={cn("block text-xs", active ? "text-slate-500" : "text-slate-400")}>{sub}</span>
+                  </span>
+                  <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold tabular-nums", active ? "bg-slate-100 text-slate-700" : "bg-white/10 text-white")} data-testid={`count-${id}`}>
+                    {totals[id] ?? "…"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Tabs */}
-        <Tabs defaultValue={urlParty === "CUSTOMER" ? "customer" : "vendor"} className="space-y-4">
-          <TabsList className="bg-white border border-slate-200 p-1 h-auto rounded-xl">
-            <TabsTrigger
-              value="vendor"
-              className="rounded-lg gap-2 px-4 py-2 text-muted-foreground bg-transparent transition-all duration-200 data-[state=active]:bg-[linear-gradient(to_top_left,#6b7280,#1e293b)] data-[state=active]:text-white data-[state=active]:shadow-sm"
-            >
-              <Building2 className="h-4 w-4" />
-              Vendor Payments
-              {!vendorLoading && (
-                <span className="ml-1 text-xs bg-white/20 px-1.5 py-0.5 rounded-full">
-                  {vendorPagination.total}
-                </span>
-              )}
-            </TabsTrigger>
-
-            <TabsTrigger
-              value="customer"
-              className="rounded-lg gap-2 px-4 py-2 text-muted-foreground bg-transparent transition-all duration-200 data-[state=active]:bg-[linear-gradient(to_top_left,#6b7280,#1e293b)] data-[state=active]:text-white data-[state=active]:shadow-sm"
-            >
-              <User className="h-4 w-4" />
-              Customer Payments
-              {!customerLoading && (
-                <span className="ml-1 text-xs bg-white/20 px-1.5 py-0.5 rounded-full">
-                  {customerPagination.total}
-                </span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="vendor">
-            <PaymentsTable
-              partyType="VENDOR"
-              payments={vendorPayments}
-              loading={vendorLoading}
-              search={searchVendor}
-              onSearch={setSearchVendor}
-              // ✅ RBAC — only pass the handler if permitted, so PaymentsTable
-              // can hide the corresponding button when the prop is undefined
-              onAdd={canCreate ? () => handleAddRequest("VENDOR") : undefined}
+        {TABS.map(({ id }) => (
+          <div key={id} className={tab === id ? "" : "hidden"} data-testid={`panel-${id}`}>
+            <PaymentsPanel
+              partyType={id}
+              initialSearch={urlParty === id ? urlSearch : ""}
+              refreshKey={refreshKey}
+              onTotal={(n) => setTotals((t) => (t[id] === n ? t : { ...t, [id]: n }))}
+              // ✅ RBAC — only pass the handler if permitted, so the panel can hide the matching button
+              onAdd={canCreate ? () => handleAddRequest(id) : undefined}
               onView={handleView}
               onEdit={canEdit ? handleEditRequest : undefined}
               onDelete={canDelete ? handleDeleteRequest : undefined}
               onPreview={setPreviewUrl}
-              page={vendorPage}
-              pageSize={vendorPageSize}
-              total={vendorPagination.total}
-              totalPages={vendorPagination.pages}
-              onPageChange={setVendorPage}
-              onPageSizeChange={setVendorPageSize}
             />
-          </TabsContent>
-
-          <TabsContent value="customer">
-            <PaymentsTable
-              partyType="CUSTOMER"
-              payments={customerPayments}
-              loading={customerLoading}
-              search={searchCustomer}
-              onSearch={setSearchCustomer}
-              onAdd={canCreate ? () => handleAddRequest("CUSTOMER") : undefined}
-              onView={handleView}
-              onEdit={canEdit ? handleEditRequest : undefined}
-              onDelete={canDelete ? handleDeleteRequest : undefined}
-              onPreview={setPreviewUrl}
-              page={customerPage}
-              pageSize={customerPageSize}
-              total={customerPagination.total}
-              totalPages={customerPagination.pages}
-              onPageChange={setCustomerPage}
-              onPageSizeChange={setCustomerPageSize}
-            />
-          </TabsContent>
-        </Tabs>
+          </div>
+        ))}
       </div>
       <AddPaymentDialog
         partyType={addPartyType}
