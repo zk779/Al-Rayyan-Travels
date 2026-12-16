@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Input } from "../../../shadcn/components/ui/input";
+import PaymentBranchPicker from "../PaymentBranchPicker";
 import { Label } from "../../../shadcn/components/ui/label";
 import { Textarea } from "../../../shadcn/components/ui/textarea";
 import { Badge } from "../../../shadcn/components/ui/badge";
@@ -63,6 +64,8 @@ export default function VendorDepositTab({ onClose, onSuccess }) {
   const [bankSlipNo, setBankSlipNo] = useState("");
   const [banks, setBanks] = useState([]);
   const [remarks, setRemarks] = useState("");
+  // branch this payment is received for (only a role with PAYMENT_ALL_BRANCHES / admin sees the picker); "" = my own branch
+  const [payBranchId, setPayBranchId] = useState("");
   const [success, setSuccess] = useState(false);
   const [payError, setPayError] = useState("");
   const debounceRef = useRef(null);
@@ -164,6 +167,7 @@ export default function VendorDepositTab({ onClose, onSuccess }) {
         }
         form.append("amount", String(parseFloat(amount) || 0));
         if (remarks) form.append("remarks", remarks);
+        if (payBranchId) form.append("branchId", payBranchId);
         form.append("transactionDate", date.toISOString());
         if (file) form.append("attachment", file); // field name must match upload.single("attachment")
 
@@ -772,6 +776,8 @@ export default function VendorDepositTab({ onClose, onSuccess }) {
                   <p className="text-xs text-red-500">{fileError}</p>
                 )}
               </div>
+
+              <PaymentBranchPicker value={payBranchId} onChange={setPayBranchId} />
 
               {/* Remarks */}
               <div className="space-y-1.5">

@@ -69,6 +69,7 @@ import {
 import DateRangeInputs from "./DateRangeInputs";
 import ReportDetailTables from "../components/Reportdetailtables";
 import { money, compact, getLocalTimeZone } from "../utils/reportUtils";
+import BranchDuesCard from "./BranchDuesCard";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
 const authHeaders = () => ({
@@ -1002,6 +1003,9 @@ export default function ReportPage() {
           </>
         )}
       </div>
+
+      {/* Balance due of each branch (all time) */}
+      <BranchDuesCard />
 
       {/* Sales by route type — follows every filter above; can be hidden */}
       {totals && (

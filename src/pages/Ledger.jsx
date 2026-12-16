@@ -63,7 +63,7 @@ import {
 } from "lucide-react";
 import { fmtTrunc } from "../components/posFee";
 import { Checkbox } from "../../shadcn/components/ui/checkbox";
-import { format } from "date-fns";
+import { format, addDays } from "date-fns";
 import {
 	Popover,
 	PopoverContent,
@@ -568,6 +568,27 @@ function InvoiceDetail({ invoice }) {
 	);
 }
 
+/* ======================= BALANCE BROUGHT FORWARD ======================= */
+
+// One row in the table: the account's balance just before the chosen start date.
+function BroughtForwardRow({ balance, asOf }) {
+	return (
+		<TableRow className="bg-indigo-50/60 hover:bg-indigo-50/60 border-y border-indigo-100" data-testid="bf-row">
+			<TableCell className="py-3 pl-4 text-xs font-semibold text-indigo-700 whitespace-nowrap">{asOf}</TableCell>
+			<TableCell colSpan={6} className="py-3 text-sm font-semibold text-indigo-800">
+				Balance brought forward
+				<span className="ml-2 text-xs font-normal text-indigo-500">everything before the start date</span>
+			</TableCell>
+			<TableCell className="py-3 text-right">
+				<span className={cn("text-sm font-bold", balance < 0 ? "text-rose-600" : "text-indigo-800")}>
+					<Money value={balance} size={13} />
+				</span>
+			</TableCell>
+			<TableCell className="w-8 py-3" />
+		</TableRow>
+	);
+}
+
 /* ======================= EXPANDABLE ROW ======================= */
 
 function LedgerRow({ entry }) {
@@ -876,6 +897,9 @@ export default function LedgerComponent() {
 	// GET /api/ledger?...&includeSummary=true → { overall, byAccount }
 	const [summary, setSummary] = useState(null);
 	const [balanceDrift, setBalanceDrift] = useState([]);
+	// When a "from" date is chosen: per account, the balance before that date + the closing balance (from the API)
+	const [period, setPeriod] = useState(null);
+	const [showPeriodAccounts, setShowPeriodAccounts] = useState(false);
 	// Balance check across ALL accounts: stored balance vs ledger (independent of the filters below)
 	const [balanceCheck, setBalanceCheck] = useState({ loaded: false, accounts: [] });
 	// useEffect(() => {
@@ -901,6 +925,7 @@ export default function LedgerComponent() {
 				setTotal(0);
 				setSummary(null);
 				setBalanceDrift([]);
+				setPeriod(null);
 				return;
 			}
 
@@ -930,6 +955,7 @@ export default function LedgerComponent() {
 			setTotal(res.meta?.total || 0);
 			setSummary(res.summary || null);
 			setBalanceDrift(res.meta?.balanceDrift || []);
+			setPeriod(res.meta?.period || null);
 		} catch (e) {
 			console.error(e);
 			appToast.error(e.message);
@@ -981,6 +1007,20 @@ export default function LedgerComponent() {
 		? summary?.byAccount?.find((a) => a.referenceId === selectedReferenceId) ?? null
 		: null;
 
+	// Balance brought forward: the balance before the start date (needs a "from" date). With a single account it also
+	// shows as a row in the table; with several it shows as a total plus a per-account list.
+	const periodAccounts = period?.accounts ?? [];
+	const periodFrom = applied.dateRange?.from || null;
+	const periodTo = applied.dateRange?.to || null;
+	const bfDate = periodFrom ? format(addDays(periodFrom, -1), "dd MMM yyyy") : "";
+	const periodSingle = periodAccounts.length === 1 ? periodAccounts[0] : null;
+	const periodOpeningTotal = periodAccounts.reduce((a, x) => a + (x.openingBalance || 0), 0);
+	const periodClosingTotal = periodAccounts.reduce((a, x) => a + (x.closingBalance || 0), 0);
+	// where the brought-forward row goes: first row (oldest first) or last row (newest first)
+	const showBfRow = !!periodSingle && !isLoading;
+	const bfOnTop = showBfRow && sortOrder === "asc" && page === 1;
+	const bfAtBottom = showBfRow && sortOrder === "desc" && page === totalPages;
+
 	/* ---------- Filters ---------- */
 	const isDirty = JSON.stringify(draft) !== JSON.stringify(applied);
 
@@ -1003,8 +1043,12 @@ export default function LedgerComponent() {
 
 	/* ---------- Export ---------- */
 	const exportCSV = () => {
+		const bfCsv = periodSingle
+			? [[bfDate, periodSingle.name || "", periodSingle.type || "", "BALANCE BROUGHT FORWARD", "", "", "", "", periodSingle.openingBalance, ""]]
+			: [];
 		const rows = [
 			["Date", "Account", "Account Type", "Entry Type", "PNR", "Passenger", "Debit", "Credit", "Balance", "Remarks"],
+			...(sortOrder === "asc" ? bfCsv : []),
 			...sortedEntries.map((e) => [
 				format(new Date(e.transactionDate), "yyyy-MM-dd"),
 				e.account?.name || "",
@@ -1017,6 +1061,7 @@ export default function LedgerComponent() {
 				e.balanceAfter ?? "",
 				e.remarks || "",
 			]),
+			...(sortOrder === "desc" ? bfCsv : []),
 		];
 		const csv  = rows.map((r) => r.map(v => `"${v}"`).join(",")).join("\n");
 		const blob = new Blob([csv], { type: "text/csv" });
@@ -1371,6 +1416,61 @@ export default function LedgerComponent() {
 								.
 							</div>
 						)}
+						{!isLoading && period && periodAccounts.length > 0 && (
+							<div className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50 via-white to-sky-50 px-4 py-3" data-testid="bf-banner">
+								<div className="flex flex-wrap items-center gap-x-8 gap-y-2">
+									<div>
+										<p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-500">
+											Balance brought forward · as of {bfDate}
+										</p>
+										<p className={cn("text-xl font-bold tabular-nums", periodOpeningTotal < 0 ? "text-rose-600" : "text-slate-900")} data-testid="bf-opening">
+											<Money value={periodOpeningTotal} size={18} />
+										</p>
+									</div>
+									<div className="hidden h-9 w-px bg-indigo-100 sm:block" />
+									<div>
+										<p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+											Closing balance · as of {periodTo ? format(periodTo, "dd MMM yyyy") : "latest entry"}
+										</p>
+										<p className={cn("text-xl font-bold tabular-nums", periodClosingTotal < 0 ? "text-rose-600" : "text-slate-900")} data-testid="bf-closing">
+											<Money value={periodClosingTotal} size={18} />
+										</p>
+									</div>
+									{periodAccounts.length > 1 && (
+										<button
+											type="button"
+											onClick={() => setShowPeriodAccounts((v) => !v)}
+											className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+											data-testid="bf-toggle"
+										>
+											{periodAccounts.length} accounts {showPeriodAccounts ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+										</button>
+									)}
+								</div>
+								{periodAccounts.length > 1 && showPeriodAccounts && (
+									<div className="mt-3 max-h-64 overflow-y-auto rounded-xl border border-indigo-100 bg-white" data-testid="bf-accounts">
+										<table className="w-full text-xs">
+											<thead className="sticky top-0 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+												<tr>
+													<th className="px-3 py-2 text-left">Account</th>
+													<th className="px-3 py-2 text-right">Brought forward</th>
+													<th className="px-3 py-2 text-right">Closing</th>
+												</tr>
+											</thead>
+											<tbody>
+												{[...periodAccounts].sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => (
+													<tr key={a.accountId} className="border-t border-slate-100">
+														<td className="px-3 py-1.5 font-medium text-slate-700">{a.name}</td>
+														<td className="px-3 py-1.5 text-right tabular-nums"><Money value={a.openingBalance} size={12} /></td>
+														<td className="px-3 py-1.5 text-right tabular-nums"><Money value={a.closingBalance} size={12} /></td>
+													</tr>
+												))}
+											</tbody>
+										</table>
+									</div>
+								)}
+							</div>
+						)}
 						<div className="overflow-x-auto">
 							<Table>
 								<TableHeader>
@@ -1413,7 +1513,7 @@ export default function LedgerComponent() {
 											</div>
 										</TableCell>
 									</TableRow>
-								) : entries.length === 0 ? (
+								) : entries.length === 0 && !showBfRow ? (
 									<TableRow>
 										<TableCell colSpan={9} className="text-center py-16">
 											<div className="flex flex-col items-center gap-2">
@@ -1428,7 +1528,11 @@ export default function LedgerComponent() {
 										</TableCell>
 									</TableRow>
 									) : (
-									pagedEntries.map((e) => <LedgerRow key={e.id} entry={e} />)
+									<>
+										{bfOnTop && <BroughtForwardRow balance={periodSingle.openingBalance} asOf={bfDate} />}
+										{pagedEntries.map((e) => <LedgerRow key={e.id} entry={e} />)}
+										{bfAtBottom && <BroughtForwardRow balance={periodSingle.openingBalance} asOf={bfDate} />}
+									</>
 								)}
 							</TableBody>
 						</Table>

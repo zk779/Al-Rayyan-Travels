@@ -356,6 +356,9 @@ export default function SalesReport() {
         // Who/what actually absorbed the refund payout.
         refundType: refund.refundType || "CUSTOMER_LEDGER",
         bankName: refund.bank?.bankName || null,
+        // the original sale was changed after this refund -> "Sync now" in Edit Refund
+        syncNeeded: !!refund.syncNeeded,
+        syncChanges: refund.syncChanges || [],
       }));
 
       setRefundData(flattened);

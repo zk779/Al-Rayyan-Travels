@@ -15,6 +15,8 @@ import {
   Terminal,
   CreditCard,
   Sparkles,
+  Undo2,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "../../shadcn/components/ui/button";
 import {
@@ -543,6 +545,13 @@ export default function EditSalesTab({ saleId }) {
           error: (err) => err.message || "Failed to update sales",
         },
       );
+      // an admin changed a sale that was already refunded: its refund is now out of date until it is synced
+      if (uiSales.some((x) => x.isRefundedOriginal)) {
+        appToast.info(
+          "Refund needs a sync",
+          "A refunded sale was changed. Open its refund (Sales Report \u2192 Refunds) and press Sync now.",
+        );
+      }
     } catch (err) {
       console.error("Update Error:", err);
     } finally {
@@ -714,18 +723,40 @@ export default function EditSalesTab({ saleId }) {
                       isDisabled
                     />
                     <div className="border" />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeSale(item.id)}
-                    >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
+                    {item.isRefundedOriginal ? (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200"
+                        title="A refunded sale can't be removed"
+                        data-testid="refunded-tag"
+                      >
+                        <Undo2 className="h-3 w-3" /> Refunded
+                      </span>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeSale(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardHeader>
 
               <CardContent className="space-y-3">
+                {item.isRefundedOriginal && (
+                  <div
+                    className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                    data-testid="refunded-note"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      This sale was <strong>already refunded</strong> — only an admin can change it. After saving, open its refund and press{" "}
+                      <strong>Sync now</strong> so the refund, its ledger entries and the negative sale follow these changes.
+                    </span>
+                  </div>
+                )}
                 {/* Row 1 */}
                 <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
                   <div className="space-y-1">

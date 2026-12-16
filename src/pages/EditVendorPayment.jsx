@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Input } from "../../shadcn/components/ui/input";
+import PaymentBranchPicker from "../components/PaymentBranchPicker";
 import { Label } from "../../shadcn/components/ui/label";
 import { Textarea } from "../../shadcn/components/ui/textarea";
 import { Separator } from "../../shadcn/components/ui/separator";
@@ -78,6 +79,7 @@ export default function EditVendorPayment({ payment, onClose, onSuccess }) {
   const [bankSlipNo, setBankSlipNo] = useState(payment.bankSlipNo ?? "");
   const [banks, setBanks] = useState([]);
   const [remarks, setRemarks] = useState(payment.remarks ?? "");
+  const [payBranchId, setPayBranchId] = useState(payment.branchId ?? payment.branch?.id ?? "");
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -121,6 +123,7 @@ export default function EditVendorPayment({ payment, onClose, onSuccess }) {
                 paymentMethod === "BANK_TRANSFER" ? bankSlipNo || null : null,
               attachmentUrl,
               remarks: remarks || null,
+              branchId: payBranchId || undefined,
               transactionDate: date.toISOString(),
             }),
           },
@@ -450,6 +453,8 @@ export default function EditVendorPayment({ payment, onClose, onSuccess }) {
               />
             </label>
           </div>
+
+          <PaymentBranchPicker value={payBranchId} onChange={setPayBranchId} allowDefault={false} />
 
           <div className="space-y-1.5">
             <Label className="text-sm font-medium text-slate-700">

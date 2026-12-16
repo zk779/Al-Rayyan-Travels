@@ -5,6 +5,7 @@ import { useUrlSearch } from "../utils/useUrlSearch";
 import { Button } from "../../shadcn/components/ui/button";
 import { Input } from "../../shadcn/components/ui/input";
 import { Label } from "../../shadcn/components/ui/label";
+import PaymentBranchPicker from "../components/PaymentBranchPicker";
 import { Textarea } from "../../shadcn/components/ui/textarea";
 import {
   Dialog,
@@ -461,6 +462,7 @@ function EditSalePayment({ payment, onClose, onSuccess }) {
     payment.transactionDate ? payment.transactionDate.slice(0, 10) : "",
   );
   const [remarks, setRemarks] = useState(payment.remarks ?? "");
+  const [payBranchId, setPayBranchId] = useState(payment.branchId ?? payment.branch?.id ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -495,6 +497,7 @@ function EditSalePayment({ payment, onClose, onSuccess }) {
             bankSlipNo:
               method === "BANK_TRANSFER" ? bankSlipNo || undefined : undefined, // NEW
             remarks,
+            branchId: payBranchId || undefined,
             transactionDate: date ? new Date(date).toISOString() : undefined,
           }),
         },
@@ -608,6 +611,8 @@ function EditSalePayment({ payment, onClose, onSuccess }) {
           onChange={(e) => setDate(e.target.value)}
         />
       </div>
+
+      <PaymentBranchPicker value={payBranchId} onChange={setPayBranchId} allowDefault={false} />
 
       <div className="space-y-1.5">
         <Label>Remarks</Label>

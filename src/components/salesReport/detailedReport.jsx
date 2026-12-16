@@ -71,6 +71,7 @@ import { formatStay, storedNights } from "../../utils/stayDates";
 import { HistoryDialog } from "../SaleHistory";
 import SalePayment from "../PaymentComponents/SalePayment";
 
+import { SyncNeededBadge, SyncNeededBanner } from "./SyncNeeded";
 import { useNavigate } from "react-router-dom";
 import { appToast } from "../../../shadcn/components/ui/appToast";
 import { useAuth } from "../../context/AuthContext"; // ✅ ADD THIS — adjust relative path if needed
@@ -237,6 +238,20 @@ export default function DetailedReportTab({
           : `/edit-services/${invoiceId}`,
     );
   };
+  // Edit Refund (where "Sync now" lives) — only for someone who may edit refunds
+  const canOpenRefund = isAdminUser || hasPermission("REFUND_EDIT");
+  const openRefund = (refundId) => {
+    if (!refundId || !canOpenRefund) return;
+    try {
+      sessionStorage.setItem("salesReport:scrollY", String(window.scrollY));
+    } catch {
+      // sessionStorage unavailable — scroll just won't be restored
+    }
+    navigate(`/edit-refund/${refundId}`);
+  };
+  const syncRows = rows.filter((r) => r.refund?.syncNeeded);
+  const syncRefundCount = new Set(syncRows.map((r) => r.refund.id)).size;
+
   const GenerateInvoice = (id) => {
     if (!id) return;
     window.open(`/invoice-print/${id}`, "_blank");
@@ -502,6 +517,7 @@ export default function DetailedReportTab({
             </div>
           ) : (
             <div className="overflow-x-auto">
+              <SyncNeededBanner count={syncRefundCount} onShow={canOpenRefund ? () => openRefund(syncRows[0]?.refund.id) : undefined} />
               <Table>
                 <TableHeader>
                   <TableRow className="bg-gray-50">
@@ -661,6 +677,14 @@ export default function DetailedReportTab({
                             <TableCell>
                               <div className="flex flex-col gap-1">
                                 {getStatusBadge(sale.status)}
+                                {sale.refund?.syncNeeded && (
+                                  <SyncNeededBadge
+                                    refundId={sale.refund.id}
+                                    changes={sale.refund.syncChanges}
+                                    onOpen={openRefund}
+                                    canOpen={canOpenRefund}
+                                  />
+                                )}
                                 {hasRefundOnOriginal && (
                                   <Badge
                                     variant="outline"
@@ -701,7 +725,8 @@ export default function DetailedReportTab({
                                   <DropdownMenuLabel>Actions</DropdownMenuLabel>
                                   <DropdownMenuSeparator />
                                   {/* ✅ RBAC — Edit Invoice needs SALE_EDIT (first, with a separator under it) */}
-                                  {!isRefunded && rowPerm(sale, "EDIT") && (
+                                  {/* a refunded sale can only be changed by an admin */}
+                                  {!isRefunded && rowPerm(sale, "EDIT") && (!hasRefundOnOriginal || isAdminUser) && (
                                     <>
                                       <DropdownMenuItem
                                         onClick={() =>

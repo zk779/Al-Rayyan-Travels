@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { Input } from "../../../shadcn/components/ui/input";
+import PaymentBranchPicker from "../PaymentBranchPicker";
 import { Label } from "../../../shadcn/components/ui/label";
 import { Textarea } from "../../../shadcn/components/ui/textarea";
 import { Badge } from "../../../shadcn/components/ui/badge";
@@ -88,6 +89,8 @@ export default function SalePayment({ saleId, onClose, onSuccess }) {
   const [bankSlipNo, setBankSlipNo] = useState("");
   const [banks, setBanks] = useState([]);
   const [remarks, setRemarks] = useState("");
+  // branch this payment is received for (only a role with PAYMENT_ALL_BRANCHES / admin sees the picker); "" = my own branch
+  const [payBranchId, setPayBranchId] = useState("");
   const [success, setSuccess] = useState(false);
   const [payError, setPayError] = useState("");
   const [paymentResult, setPaymentResult] = useState(null);
@@ -196,6 +199,7 @@ export default function SalePayment({ saleId, onClose, onSuccess }) {
         }
         form.append("amount", String(amt));
         if (remarks) form.append("remarks", remarks);
+        if (payBranchId) form.append("branchId", payBranchId);
         form.append("transactionDate", date.toISOString());
         if (file) form.append("attachment", file);
 
@@ -612,6 +616,8 @@ export default function SalePayment({ saleId, onClose, onSuccess }) {
             </label>
             {fileError && <p className="text-xs text-red-500">{fileError}</p>}
           </div>
+
+          <PaymentBranchPicker value={payBranchId} onChange={setPayBranchId} />
 
           {/* Remarks */}
           <div className="space-y-1.5">

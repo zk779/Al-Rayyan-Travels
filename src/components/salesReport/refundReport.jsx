@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
+import { SyncNeededBadge, SyncNeededBanner } from "./SyncNeeded";
 import { useNavigate } from "react-router-dom";
 import {
   Eye,
@@ -453,6 +454,10 @@ export default function RefundsTab({
           )}
         </CardHeader>
         <CardContent>
+          <SyncNeededBanner
+            count={refundData.filter((r) => r.syncNeeded).length}
+            onShow={canEditRefund ? () => handleEditClick(refundData.find((r) => r.syncNeeded)?.id) : undefined}
+          />
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -520,6 +525,9 @@ export default function RefundsTab({
                       <TableCell>{refund.agent}</TableCell>
                       <TableCell>
                         <StatusBadge status={refund.status} />
+                        {refund.syncNeeded && (
+                          <SyncNeededBadge refundId={refund.id} changes={refund.syncChanges} onOpen={handleEditClick} canOpen={canEditRefund} />
+                        )}
                       </TableCell>
                       <TableCell className="text-right">
                         <span className="flex items-center justify-end gap-0.5">

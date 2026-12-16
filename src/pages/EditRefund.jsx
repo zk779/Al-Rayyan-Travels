@@ -5,7 +5,7 @@ import { Button } from "../../shadcn/components/ui/button";
 import { Input } from "../../shadcn/components/ui/input";
 import { Label } from "../../shadcn/components/ui/label";
 import { Textarea } from "../../shadcn/components/ui/textarea";
-import { Loader2, Save, X, Calendar as CalendarIcon, Lock, ArrowLeft, Receipt, NotebookPen, Wallet, RotateCcw, Clock } from "lucide-react";
+import { Loader2, Save, X, Calendar as CalendarIcon, Lock, ArrowLeft, Receipt, NotebookPen, Wallet, RotateCcw, Clock, RefreshCw, AlertTriangle } from "lucide-react";
 import { Calendar } from "../../shadcn/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shadcn/components/ui/popover";
 import { format } from "date-fns";
@@ -64,6 +64,13 @@ export default function EditRefundTab() {
   const [banks, setBanks] = useState([]);
   const [saleContext, setSaleContext] = useState(null); // { paymentType, customerId, customerType, bankId }
 
+  // The original sale was changed (by an admin) after this refund: "Sync now" brings the refund, its ledger
+  // entries, the negative sale and the invoice totals back in line with it. { needed, changes: [{label, from, to}] }
+  const [syncInfo, setSyncInfo] = useState({ needed: false, changes: [] });
+  const [syncing, setSyncing] = useState(false);
+  const [needsPayoutChoice, setNeedsPayoutChoice] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
   const isDue = meta?.status === "DUE"; // Pay Later, customer not paid yet
   const isTabbyTamara = saleContext?.customerType === "TABBY_OR_TAMARA";
   const hasCreditCustomer =
@@ -115,6 +122,7 @@ export default function EditRefundTab() {
 
         const data = json.data;
         const sale = data.sale;
+        setSyncInfo({ needed: !!data.syncNeeded, changes: data.syncChanges || [] });
 
         // Pre-fill form
         setRefundForm({
@@ -165,7 +173,7 @@ export default function EditRefundTab() {
     };
 
     fetchRefund();
-  }, [token, refundId]); // Dependencies: Run when these change
+  }, [token, refundId, reloadKey]); // Dependencies: Run when these change
 
   /* =========================
       3. CALCULATIONS
@@ -184,6 +192,38 @@ export default function EditRefundTab() {
 
   const updateField = (field, value) =>
     setRefundForm((p) => ({ ...p, [field]: value }));
+
+  /* =========================
+      SYNC WITH THE ORIGINAL SALE
+  ========================= */
+  const showVal = (v) => (v === null || v === undefined || v === "" ? "—" : typeof v === "number" ? v.toFixed(2) : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? String(v).slice(0, 10) : String(v));
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true);
+      setError("");
+      // when the old payout can't follow the change, the method picked below is sent along
+      const body = needsPayoutChoice ? { refundType, bankId: refundType === "BANK_TRANSFER" ? bankId : null } : {};
+      const res = await fetch(`${API_BASE}/api/refunds/${refundId}/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        if (data.needsPayoutChoice) setNeedsPayoutChoice(true);
+        throw new Error(data.error || "Failed to sync the refund");
+      }
+      appToast.success("Refund synced with the original sale");
+      setNeedsPayoutChoice(false);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setError(err.message);
+      appToast.error(err.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   /* =========================
       4. SUBMIT UPDATE
@@ -304,6 +344,42 @@ export default function EditRefundTab() {
           <button type="button" onClick={() => setError("")} className="shrink-0 text-rose-400 hover:text-rose-600" aria-label="Dismiss">
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+
+      {syncInfo.needed && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900 shadow-sm" role="status" data-testid="sync-banner">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <div>
+                <p className="text-sm font-semibold">The original sale was changed after this refund</p>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  Press <strong>Sync now</strong> to update this refund, its vendor and customer ledger entries, the negative sale and the invoice totals to match.
+                  The refund fee and service charges stay as they are.
+                </p>
+                <ul className="mt-2 space-y-0.5 text-xs" data-testid="sync-changes">
+                  {syncInfo.changes.map((c) => (
+                    <li key={c.field} className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">{c.label}:</span>
+                      <span className="rounded bg-white/70 px-1.5 py-0.5 text-amber-700 line-through decoration-amber-400">{showVal(c.from)}</span>
+                      <span>→</span>
+                      <span className="rounded bg-white px-1.5 py-0.5 font-semibold">{showVal(c.to)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {needsPayoutChoice && (
+                  <p className="mt-2 rounded-md bg-white/70 px-2 py-1.5 text-xs font-medium text-rose-700" data-testid="sync-choose-payout">
+                    The old payout can't follow this change — choose the refund payout method below, then press Sync now again.
+                  </p>
+                )}
+              </div>
+            </div>
+            <Button onClick={handleSync} disabled={syncing} className="gap-2 bg-amber-600 text-white hover:bg-amber-700" data-testid="sync-now">
+              {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              {syncing ? "Syncing..." : "Sync now"}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -460,7 +536,7 @@ export default function EditRefundTab() {
             refundType={refundType}
             due={isDue}
           />
-          <Button onClick={handleSubmit} disabled={loading} className="h-10 w-full gap-2 rounded-lg bg-rose-600 text-base font-semibold text-white shadow-md shadow-rose-900/20 hover:bg-rose-700">
+          <Button onClick={handleSubmit} disabled={loading || syncInfo.needed} title={syncInfo.needed ? "Sync the refund with the original sale first" : undefined} className="h-10 w-full gap-2 rounded-lg bg-rose-600 text-base font-semibold text-white shadow-md shadow-rose-900/20 hover:bg-rose-700">
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
