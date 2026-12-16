@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { MethodBadge, CategoryBadge } from "../components/PaymentsTable";
 import PaymentsPanel from "../components/PaymentsPanel";
+import { appToast } from "../../shadcn/components/ui/appToast";
 
 // TODO: point this at your existing edit-payment component. It's assumed to
 // accept { payment, onClose, onSuccess } — adjust the import path and props
@@ -382,32 +383,43 @@ function PaymentDetailDrawer({ paymentId, open, onClose, onPreview }) {
 }
 
 // ─── Delete Confirm Dialog ────────────────────────────────────────────────────
-function DeleteConfirmDialog({
-  open,
-  partyName,
-  onConfirm,
-  onCancel,
-  loading,
-}) {
+function DeleteConfirmDialog({ open, payment, onConfirm, onCancel, loading }) {
+  const party = payment ? partyDisplayName(payment) : "this payment";
+  const invoices = payment ? new Set((payment.ledgerEntries || []).filter((e) => e.saleId).map((e) => e.saleId)).size : 0;
+  const isCustomer = payment?.partyType === "CUSTOMER";
+  const where = payment?.method === "BANK_TRANSFER" ? (payment?.bank?.bankName || "the bank account") : "the cash account";
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="max-w-sm">
+    <Dialog open={open} onOpenChange={(o) => !o && !loading && onCancel()}>
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-slate-900">Delete Payment</DialogTitle>
+          <DialogTitle className="text-slate-900">Delete payment</DialogTitle>
         </DialogHeader>
-        <div className="py-2">
-          <p className="text-sm text-slate-600">
-            This will permanently remove the payment for{" "}
-            <span className="font-semibold text-slate-800">{partyName}</span>{" "}
-            and reverse all related ledger entries. This cannot be undone.
-          </p>
+        <div className="space-y-3 py-1">
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-3.5">
+            <p className="text-xs text-slate-400">{payment?.pvNo || "Payment"}</p>
+            <p className="text-sm font-semibold text-slate-800">{party}</p>
+            {payment && (
+              <p className="text-lg font-bold tabular-nums text-slate-900">
+                SAR {Number(payment.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}
+              </p>
+            )}
+          </div>
+          <p className="text-sm text-slate-600">Deleting it reverses everything it did:</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
+            <li>its ledger entries are removed</li>
+            <li>
+              {isCustomer ? "the customer's balance goes back up" : "the vendor's balance is restored"}, and {where} is {payment?.partyType === "VENDOR" ? "credited back" : "reduced"} by the same amount
+            </li>
+            {isCustomer && invoices > 0 && <li>{invoices} invoice{invoices === 1 ? "" : "s"} become unpaid / partly paid again</li>}
+          </ul>
+          <p className="text-xs text-slate-400">This cannot be undone.</p>
         </div>
-        <div className="flex gap-2 justify-end pt-2">
+        <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={onCancel} disabled={loading}>
             Cancel
           </Button>
           <Button variant="destructive" onClick={onConfirm} disabled={loading}>
-            {loading ? "Deleting…" : "Delete"}
+            {loading ? "Deleting…" : "Delete payment"}
           </Button>
         </div>
       </DialogContent>
@@ -727,10 +739,11 @@ export default function PaymentPage() {
     setDeleteLoading(true);
     try {
       await deletePayment(deleteTarget.id);
+      appToast.success("Payment deleted — balances, ledger and invoices were reversed");
       load();
       setDeleteTarget(null);
     } catch (e) {
-      alert(e.message);
+      appToast.error(e.message || "Failed to delete the payment");
     } finally {
       setDeleteLoading(false);
     }
@@ -882,9 +895,7 @@ export default function PaymentPage() {
       {canDelete && (
         <DeleteConfirmDialog
           open={deleteTarget !== null}
-          partyName={
-            deleteTarget ? partyDisplayName(deleteTarget) : "this payment"
-          }
+          payment={deleteTarget}
           onConfirm={handleDeleteConfirm}
           onCancel={() => setDeleteTarget(null)}
           loading={deleteLoading}

@@ -93,10 +93,18 @@ export default function EditCustomerPayment({ payment, onClose, onSuccess }) {
   const accentBtn = "bg-violet-600 hover:bg-violet-700";
   const accentBar = "from-violet-500 to-purple-500";
 
+  // How this payment was split over invoices. The server sends it as `allocations` (read from the customer's own
+  // ledger entries). Do NOT add up every entry that has a saleId: a cash payment also has a cash-side entry per
+  // invoice, which would double every amount.
   const oldAllocationMap = useMemo(() => {
     const m = new Map();
+    if (Array.isArray(payment.allocations)) {
+      payment.allocations.forEach((a) => m.set(a.saleId, (m.get(a.saleId) || 0) + a.amount));
+      return m;
+    }
+    const customerAccountId = payment.customer?.accountId || payment.customer?.account?.id;
     (payment.ledgerEntries || []).forEach((e) => {
-      if (e.saleId) m.set(e.saleId, (m.get(e.saleId) || 0) + e.credit);
+      if (e.saleId && (!customerAccountId || e.accountId === customerAccountId)) m.set(e.saleId, (m.get(e.saleId) || 0) + e.credit);
     });
     return m;
   }, [payment]);
